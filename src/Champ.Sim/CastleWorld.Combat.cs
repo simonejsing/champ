@@ -232,6 +232,8 @@ namespace Champ.Sim
         static void TickRespawn(Camp camp, float dt)
         {
             camp.Lair.SinceHurt += dt;
+            if (camp.Cleared)
+                camp.EverCleared = true;
             if (!camp.Cleared || camp.Lair.Destroyed)
             {
                 camp.Respawn = null;
@@ -590,7 +592,8 @@ namespace Champ.Sim
                 var side = new Vec2(dir.Y, -dir.X);
                 var den = dir * Balance.HalfwayCampDistance;
                 camps.Add(new Camp(sides[i] + " Wolf Den", den, i, Balance.HalfwayCamps[i],
-                    new Lair(den + side * LairOffset, LairHalf, Balance.HalfwayLairHealth), Balance.HalfwayRespawnTime));
+                    new Lair(den + side * LairOffset, LairHalf, Balance.HalfwayLairHealth), Balance.HalfwayRespawnTime,
+                    halfway: true));
                 camps.Add(new Camp(o.Name + " Guard", o.Center, i, Balance.ObjectiveCamps[i],
                     new Lair(o.Center + dir * LairOffset, LairHalf, Balance.GuardLairHealth), Balance.GuardRespawnTime));
             }

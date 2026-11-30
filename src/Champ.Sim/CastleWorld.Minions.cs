@@ -19,10 +19,42 @@ namespace Champ.Sim
         int[] _sent = Array.Empty<int>();
 
         /// <summary>
-        /// Whether the hero has reached objective <paramref name="objective"/> on an open lane --
-        /// from then on the castle sends minion waves down that lane.
+        /// Whether the hero has reached objective <paramref name="objective"/> on an open lane after
+        /// beating its halfway camp at least once -- from then on the castle sends minion waves down
+        /// that lane. See <see cref="CanDiscover"/>.
         /// </summary>
         public bool Discovered(int objective) => _discovered[objective];
+
+        /// <summary>
+        /// Whether walking into objective <paramref name="objective"/> now would discover it: its
+        /// lane open and its halfway camp beaten at least once. The hero has to have fought his way
+        /// down the lane, not slipped past, before the castle will send minions down it.
+        /// </summary>
+        public bool CanDiscover(int objective)
+        {
+            if (!LaneOpen(objective))
+                return false;
+            for (var i = 0; i < Camps.Count; i++)
+            {
+                var camp = Camps[i];
+                if (camp.Objective == objective && camp.Halfway && !camp.EverCleared)
+                    return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>The halfway camp on objective <paramref name="objective"/>'s lane.</summary>
+        public Camp? HalfwayCamp(int objective)
+        {
+            for (var i = 0; i < Camps.Count; i++)
+            {
+                if (Camps[i].Objective == objective && Camps[i].Halfway)
+                    return Camps[i];
+            }
+
+            return null;
+        }
 
         /// <summary>Seconds until the next wave sets out for a discovered objective.</summary>
         public float NextWave(int objective) => _nextWave[objective];
@@ -43,7 +75,7 @@ namespace Champ.Sim
 
             // Discovery: the hero standing in an open lane's clearing.
             var here = HeroDead ? -1 : HeroObjective;
-            if (here >= 0 && LaneOpen(here) && !_discovered[here])
+            if (here >= 0 && !_discovered[here] && CanDiscover(here))
             {
                 _discovered[here] = true;
                 _nextWave[here] = 0f; // the first wave sets out at once
@@ -73,6 +105,8 @@ namespace Champ.Sim
                         wave.MinionList.RemoveAt(m);
                 }
 
+                if (!wave.Lost && !HasBearer(wave))
+                    wave.Lost = true;
                 if (wave.MinionList.Count == 0)
                     _waves.RemoveAt(w);
             }
@@ -84,7 +118,7 @@ namespace Champ.Sim
             var start = LaneStart(lane);
             for (var i = 0; i < Balance.WaveSize; i++)
             {
-                var minion = new Minion(wave, i, Balance.MinionMaxHealth)
+                var minion = new Minion(wave, i, Balance.MinionMaxHealth, IsBearer(i, Balance.WaveSize, Balance.WaveBearers))
                 {
                     // Single file: each one sets out a step behind the one before.
                     Along = -i * Balance.MinionSpacing,
@@ -99,9 +133,17 @@ namespace Champ.Sim
 
         void TickMinion(Minion m, float dt)
         {
-            m.Health -= Balance.MinionDecay * dt;
             m.SinceHurt += dt;
             m.AttackCooldown -= dt;
+            if (m.Wave.Lost)
+            {
+                // Lost in the dark: it stops where it stands and fades away.
+                m.Foe = null;
+                m.Health -= m.MaxHealth / Balance.LostFadeTime * dt;
+                return;
+            }
+
+            m.Health -= Balance.MinionDecay * dt;
             if (!m.Alive)
                 return;
 
@@ -225,6 +267,30 @@ namespace Champ.Sim
             _hits.Add(new Hit(foe.Position, Balance.MinionDamage, onHero: false, byMinion: true));
             if (foe.Alive && foe.State == MonsterState.Idle)
                 Alert(foe.Camp);
+        }
+
+        static bool HasBearer(Wave wave)
+        {
+            for (var i = 0; i < wave.MinionList.Count; i++)
+            {
+                if (wave.MinionList[i].Bearer)
+                    return true;
+            }
+
+            return false;
+        }
+
+        // Which places in a file of size carry the wave's lights: spread evenly, each in the middle
+        // of its share -- one bearer walks in the middle of the file, not at its exposed head.
+        static bool IsBearer(int index, int size, int bearers)
+        {
+            for (var j = 0; j < bearers && j < size; j++)
+            {
+                if ((2 * j + 1) * size / (2 * bearers) == index)
+                    return true;
+            }
+
+            return false;
         }
 
         /// <summary>How far short of the objective's centre a marching minion peels off to its spot.</summary>

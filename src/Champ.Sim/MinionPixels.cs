@@ -9,7 +9,10 @@ namespace Champ.Sim
         public const int Width = 12;
         public const int Height = 12;
 
-        public static uint[] CreateArgb()
+        /// <param name="bearer">
+        /// Draw the wave's light bearer: a lantern held out in place of the pick.
+        /// </param>
+        public static uint[] CreateArgb(bool bearer = false)
         {
             var p = new uint[Width * Height];
             uint C(byte r, byte g, byte b) => (uint)(255 << 24 | r << 16 | g << 8 | b);
@@ -44,6 +47,18 @@ namespace Champ.Sim
             Fill(3, 8, 8, 8, belt);
             Fill(4, 10, 4, 11, boot);
             Fill(7, 10, 7, 11, boot);
+            if (bearer)
+            {
+                // The lantern: held out at arm's length, a dark frame round a bright flame.
+                var frame = C(60, 48, 36);
+                var flame = C(255, 220, 120);
+                Fill(9, 6, 9, 7, haft);
+                Fill(9, 7, 11, 11, frame);
+                Fill(10, 8, 10, 10, flame);
+                Set(10, 6, frame);
+                return p;
+            }
+
             // The pick: a haft up past the shoulder, a grey head across its top.
             Fill(9, 2, 9, 8, haft);
             Fill(8, 1, 11, 1, head);

@@ -28,6 +28,9 @@ namespace Champ.Sim
         /// <summary>Its place in the file: 0 leads.</summary>
         public int Index { get; }
 
+        /// <summary>Carries one of its wave's lights. When the last bearer dies, the wave is lost.</summary>
+        public bool Bearer { get; }
+
         public Vec2 Position { get; internal set; }
         public float Health { get; internal set; }
         public float MaxHealth { get; }
@@ -53,10 +56,11 @@ namespace Champ.Sim
         /// <summary>Seconds since it last took damage; large when it never has. For hit flashes.</summary>
         public float SinceHurt { get; internal set; } = float.MaxValue;
 
-        public Minion(Wave wave, int index, float maxHealth)
+        public Minion(Wave wave, int index, float maxHealth, bool bearer = false)
         {
             Wave = wave;
             Index = index;
+            Bearer = bearer;
             MaxHealth = maxHealth;
             Health = maxHealth;
         }
@@ -70,6 +74,12 @@ namespace Champ.Sim
 
         internal readonly List<Minion> MinionList = new List<Minion>();
         public IReadOnlyList<Minion> Minions => MinionList;
+
+        /// <summary>
+        /// Every light bearer is dead: the rest are lost in the dark, working no more, and fade away
+        /// over <see cref="Balance.LostFadeTime"/>.
+        /// </summary>
+        public bool Lost { get; internal set; }
 
         public Wave(int lane) => Lane = lane;
     }

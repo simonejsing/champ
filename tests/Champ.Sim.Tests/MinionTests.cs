@@ -40,8 +40,17 @@ public class MinionTests
         world.PlaceHero(CastleWorld.Home);
     }
 
+    // Beats the lane's halfway camp (set up directly), then walks the hero into the objective.
     static void Discover(CastleWorld world, int lane)
     {
+        var den = world.HalfwayCamp(lane)!;
+        if (!den.EverCleared)
+        {
+            foreach (var m in den.Monsters)
+                m.Health = 0f;
+            world.Tick(Dt, Still);
+        }
+
         world.Invulnerable = true;
         world.PlaceHero(world.Objectives[lane].Center);
         world.Tick(Dt, Still);
@@ -68,6 +77,41 @@ public class MinionTests
         var wave = Assert.Single(world.Waves);
         Assert.Equal(Forest, wave.Lane);
         Assert.Equal(Balance.WaveSize, wave.Minions.Count);
+    }
+
+    [Fact]
+    public void Reaching_the_objective_before_beating_the_den_does_not_count()
+    {
+        var world = new CastleWorld { Invulnerable = true };
+        world.PlaceHero(world.Objectives[Forest].Center);
+        world.Tick(Dt, Still);
+        Assert.False(world.CanDiscover(Forest));
+        Assert.False(world.Discovered(Forest));
+        Assert.Empty(world.Waves);
+
+        // Beat the den, and the next visit counts.
+        foreach (var m in world.HalfwayCamp(Forest)!.Monsters)
+            m.Health = 0f;
+        world.PlaceHero(CastleWorld.Home);
+        world.Tick(Dt, Still);
+        Assert.False(world.Discovered(Forest));
+        world.PlaceHero(world.Objectives[Forest].Center);
+        world.Tick(Dt, Still);
+        Assert.True(world.Discovered(Forest));
+    }
+
+    [Fact]
+    public void A_den_come_back_after_being_beaten_does_not_undo_it()
+    {
+        var world = new CastleWorld { Invulnerable = true, WavesPaused = true };
+        var den = world.HalfwayCamp(Forest)!;
+        foreach (var m in den.Monsters)
+            m.Health = 0f;
+        world.Tick(Dt, Still);
+        den.Respawn = 0.001f;
+        world.Tick(Dt, Still);
+        Assert.False(den.Cleared);
+        Assert.True(world.CanDiscover(Forest));
     }
 
     [Fact]

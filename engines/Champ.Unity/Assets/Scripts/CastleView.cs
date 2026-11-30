@@ -119,7 +119,7 @@ namespace Champ.Unity
             // lights (4 by default) -- without this, torch pools would drop out wherever several
             // overlap one piece of ground. The + 1 is the hero's own light, which would otherwise
             // drop out of the ground wherever enough torches were already in range of it.
-            QualitySettings.pixelLightCount = Mathf.Max(QualitySettings.pixelLightCount, _world.Torches.Count + 1);
+            QualitySettings.pixelLightCount = Mathf.Max(QualitySettings.pixelLightCount, _world.Torches.Count + 1 + BearerLightBudget);
             for (var i = 0; i < _world.Torches.Count; i++)
                 CreateTorch(_world.Torches[i], "Torch " + i);
 
@@ -741,6 +741,14 @@ namespace Champ.Unity
                     DrawHeroText("Defeat the " + GuardNames(inClearing) + " to gather " + kind, GuardedColor);
                 else
                     DrawHeroText("Hold E to gather " + kind, new Color(1f, 0.9f, 0.6f));
+
+                // Reached before the lane's den was ever beaten: this visit does not count.
+                if (_world.LaneOpen(inClearing) && !_world.Discovered(inClearing) && !_world.CanDiscover(inClearing))
+                {
+                    var den = _world.HalfwayCamp(inClearing);
+                    if (den != null)
+                        DrawHeroText("Defeat the " + den.Name + ", then come back to send minions here", MinionColor, 1);
+                }
             }
 
             DrawMonsterHealth();
@@ -945,11 +953,12 @@ namespace Champ.Unity
             ShadowedLabel(new Rect(bar.x - 100f, bar.yMax, bar.width + 200f, 30f), text, Color.Lerp(color, Color.white, 0.4f));
         }
 
-        void DrawHeroText(string text, Color color)
+        // line 0 sits just under the hero; each further line one row lower.
+        void DrawHeroText(string text, Color color, int line = 0)
         {
             var bar = HeroBarRect();
             // Wide enough for the longest prompt ("Defeat the ... and the ... to gather ...") on one line.
-            ShadowedLabel(new Rect(bar.center.x - 450f, bar.y - 4f, 900f, 30f), text, color);
+            ShadowedLabel(new Rect(bar.center.x - 450f, bar.y - 4f + line * 26f, 900f, 30f), text, color);
         }
 
         void DrawFloatingText()
@@ -1007,44 +1016,81 @@ namespace Champ.Unity
         // The castle's own colour: the minions' tunics, their minimap dots and health bars.
         static readonly Color MinionColor = new Color(0.45f, 0.7f, 1f);
 
-        readonly System.Collections.Generic.Dictionary<Minion, SpriteRenderer> _minionViews =
-            new System.Collections.Generic.Dictionary<Minion, SpriteRenderer>();
+        // A light bearer's lantern: the torches' warm colour, a small pool round the wave. No
+        // shadows -- there can be dozens of bearers out, and each shadowed point light redraws
+        // six shadow maps a frame.
+        const float BearerLightRange = 6f;
+        const float BearerLightIntensity = 1.3f;
+        const float BearerLightHeight = 1f;
+
+        // Headroom in pixelLightCount for bearers' lanterns on top of the torches and the hero.
+        const int BearerLightBudget = 24;
+
+        // A wave lost in the dark: greyed and fading.
+        static readonly Color LostTint = new Color(0.45f, 0.5f, 0.6f);
+
+        sealed class MinionView
+        {
+            public SpriteRenderer Renderer;
+            public Transform Lantern; // bearers only
+            public float LostSince = -1f;
+        }
+
+        readonly System.Collections.Generic.Dictionary<Minion, MinionView> _minionViews =
+            new System.Collections.Generic.Dictionary<Minion, MinionView>();
         readonly System.Collections.Generic.HashSet<Minion> _minionsSeen = new System.Collections.Generic.HashSet<Minion>();
         readonly System.Collections.Generic.List<Minion> _minionsGone = new System.Collections.Generic.List<Minion>();
+        readonly System.Collections.Generic.HashSet<Wave> _wavesMourned = new System.Collections.Generic.HashSet<Wave>();
         Sprite _minionSprite;
+        Sprite _bearerSprite;
 
         // One sprite per living minion, made as it sets out and dropped as it dies; it faces the
-        // way it is walking.
+        // way it is walking. Bearers carry a lantern sprite and a real light; a lost wave greys
+        // and fades, with "Lost in the dark" over it once.
         void ShowMinions()
         {
             _minionsSeen.Clear();
             for (var w = 0; w < _world.Waves.Count; w++)
             {
                 var wave = _world.Waves[w];
+                if (wave.Lost && _wavesMourned.Add(wave) && wave.Minions.Count > 0)
+                {
+                    var p = wave.Minions[0].Position;
+                    AddFloating(new Vector3(p.X, FloorHeight, p.Y), "Lost in the dark", LostTint);
+                }
+
                 for (var i = 0; i < wave.Minions.Count; i++)
                 {
                     var m = wave.Minions[i];
                     _minionsSeen.Add(m);
-                    if (!_minionViews.TryGetValue(m, out var renderer))
+                    if (!_minionViews.TryGetValue(m, out var view))
                     {
-                        _minionSprite ??= PixelSprite(MinionPixels.CreateArgb(), MinionPixels.Width, MinionPixels.Height,
-                            Balance.MinionHalf * 2f * 2.6f);
-                        var go = new GameObject("Minion");
-                        go.transform.SetParent(transform, false);
-                        go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
-                        renderer = go.AddComponent<SpriteRenderer>();
-                        renderer.sprite = _minionSprite;
-                        renderer.shadowCastingMode = ShadowCastingMode.Off;
-                        renderer.receiveShadows = false;
-                        _minionViews.Add(m, renderer);
+                        view = CreateMinionView(m);
+                        _minionViews.Add(m, view);
                     }
 
+                    var renderer = view.Renderer;
                     var at = new Vector3(m.Position.X, FloorHeight + 0.004f, m.Position.Y);
                     var dx = at.x - renderer.transform.position.x;
                     if (Mathf.Abs(dx) > 0.001f)
                         renderer.flipX = dx < 0f;
                     renderer.transform.position = at;
-                    renderer.color = m.SinceHurt < HitFlashTime ? HitTint : Color.white;
+                    if (view.Lantern != null)
+                        view.Lantern.position = new Vector3(m.Position.X, BearerLightHeight, m.Position.Y);
+
+                    if (wave.Lost)
+                    {
+                        if (view.LostSince < 0f)
+                            view.LostSince = Time.time;
+                        var fade = 1f - Mathf.Clamp01((Time.time - view.LostSince) / Balance.LostFadeTime);
+                        var c = LostTint;
+                        c.a = fade;
+                        renderer.color = c;
+                    }
+                    else
+                    {
+                        renderer.color = m.SinceHurt < HitFlashTime ? HitTint : Color.white;
+                    }
                 }
             }
 
@@ -1057,9 +1103,57 @@ namespace Champ.Unity
 
             for (var i = 0; i < _minionsGone.Count; i++)
             {
-                Destroy(_minionViews[_minionsGone[i]].gameObject);
+                var view = _minionViews[_minionsGone[i]];
+                Destroy(view.Renderer.gameObject);
+                if (view.Lantern != null)
+                    Destroy(view.Lantern.gameObject);
                 _minionViews.Remove(_minionsGone[i]);
             }
+
+            // Waves gone entirely need no more remembering.
+            _wavesMourned.RemoveWhere(w => !ContainsWave(w));
+        }
+
+        bool ContainsWave(Wave wave)
+        {
+            for (var i = 0; i < _world.Waves.Count; i++)
+            {
+                if (_world.Waves[i] == wave)
+                    return true;
+            }
+
+            return false;
+        }
+
+        MinionView CreateMinionView(Minion m)
+        {
+            var size = Balance.MinionHalf * 2f * 2.6f;
+            _minionSprite ??= PixelSprite(MinionPixels.CreateArgb(false), MinionPixels.Width, MinionPixels.Height, size);
+            _bearerSprite ??= PixelSprite(MinionPixels.CreateArgb(true), MinionPixels.Width, MinionPixels.Height, size);
+            var go = new GameObject(m.Bearer ? "Light bearer" : "Minion");
+            go.transform.SetParent(transform, false);
+            go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            var renderer = go.AddComponent<SpriteRenderer>();
+            renderer.sprite = m.Bearer ? _bearerSprite : _minionSprite;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            var view = new MinionView { Renderer = renderer };
+            if (m.Bearer)
+            {
+                // A sibling, not a child: the sprite is rotated flat, which would tip a child's
+                // offset sideways (see CreateHeroLight).
+                var lantern = new GameObject("Lantern");
+                lantern.transform.SetParent(transform, false);
+                var light = lantern.AddComponent<Light>();
+                light.type = LightType.Point;
+                light.range = BearerLightRange;
+                light.intensity = BearerLightIntensity;
+                light.color = TorchColor;
+                light.shadows = LightShadows.None;
+                view.Lantern = lantern.transform;
+            }
+
+            return view;
         }
 
         // Minion health: green, to tell it apart from the monsters' red at a glance.
@@ -1196,7 +1290,8 @@ namespace Champ.Unity
             {
                 var wave = _world.Waves[w];
                 for (var i = 0; i < wave.Minions.Count; i++)
-                    Dot(wave.Minions[i].Position, Mathf.Max(3f, dot * 0.5f), MinionColor);
+                    Dot(wave.Minions[i].Position, Mathf.Max(3f, dot * 0.5f),
+                        wave.Minions[i].Bearer ? new Color(1f, 0.85f, 0.35f) : MinionColor);
             }
 
             if (!_world.HeroDead)

@@ -35,6 +35,12 @@ namespace Champ.Sim
         /// <summary>Cleared with its lair destroyed: it will never come back.</summary>
         public bool Gone => Lair.Destroyed && Cleared;
 
+        /// <summary>The lane's halfway camp, as opposed to the guard sitting on its objective.</summary>
+        public bool Halfway { get; }
+
+        /// <summary>Has been cleared at least once, whatever has come back since.</summary>
+        public bool EverCleared { get; internal set; }
+
         /// <summary>True once every member is dead.</summary>
         public bool Cleared
         {
@@ -54,8 +60,10 @@ namespace Champ.Sim
         /// A camp of <paramref name="members"/>, posted evenly round a small ring about
         /// <paramref name="center"/> -- wider for bigger groups, so nobody starts on top of anyone.
         /// </summary>
-        public Camp(string name, Vec2 center, int objective, IReadOnlyList<MonsterKind> members, Lair lair, float respawnTime)
+        public Camp(string name, Vec2 center, int objective, IReadOnlyList<MonsterKind> members, Lair lair, float respawnTime,
+            bool halfway = false)
         {
+            Halfway = halfway;
             Name = name;
             Objective = objective;
             Center = center;

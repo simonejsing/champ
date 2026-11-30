@@ -62,7 +62,7 @@ stands. Destroying the lair (lots of HP) removes the camp for good.
 ### Decisions made
 | Question | Decision |
 |---|---|
-| What unlocks a lane? | **The hero discovering the objective**: walking into its clearing. |
+| What unlocks a lane? | **The hero discovering the objective**: walking into its clearing, but only once its lane is open and its **halfway camp has been beaten at least once**. Reaching it before that does not count; the clearing says to beat the den and come back. A den that respawns later does not undo a discovery. |
 | How does the hero attack? | **A key (Space) with a short-radius hit around the hero.** |
 | What spawns waves? | Timed waves plus a bonus wave per camp cleared on that lane (default, open to change). |
 | In what order are lanes taken? | **Forest → Quarry → Iron Mine → Gold Mine.** Each lane opens once every camp on the lane before it is cleared, and stays open. Monsters on a locked lane are warded: blue, immune to the hero's blows, still dangerous. (The wilds are open ground, so a barred gate alone could be walked round.) |
@@ -118,7 +118,7 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
    next wave per discovered lane; minions show on the minimap.
    Added from feedback: a green health bar over every minion's head, and a marker at each
    discovered lane's spawn point with a "Next wave Ns" countdown over it.
-7. 🔶 **Minions fight.** Monsters notice minions as they notice the hero (within 7 m, the
+7. ✅ **Minions fight.** Monsters notice minions as they notice the hero (within 7 m, the
    whole camp together) and go for whichever target is nearest, hero or minion; boars charge
    minions too. A minion fights any monster within 4 m (4 damage a second), then returns to the
    lane or its spot and carries on. A fresh wave of 3 wears a wolf down but cannot beat a full den
@@ -127,7 +127,13 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
    orange.
    Added from feedback: a camp beaten back but not wiped out resets whole. Once every survivor
    has given up the chase and is home again, its fallen come back at their posts too.
-8. ⬜ **Light bearer.** One minion per wave carries a real light; if it dies, the wave fades out.
+8. 🔶 **Light bearer.** One minion per wave, in the middle of the file, carries a lantern (its own
+   sprite, a real warm light, a yellow minimap dot). If every bearer in a wave dies, the rest are
+   lost in the dark: they stop where they stand, gather nothing, and fade away within 1.5 s under
+   "Lost in the dark". Losing anyone else does not lose the wave. Bearers per wave is a setting
+   (`Balance.WaveBearers`, 1 for now), ready for the extra-lights upgrade.
+   Added from feedback: an objective is only discovered (and its waves only start) if the hero
+   reaches it after beating its lane's halfway camp at least once.
 9. ⬜ **Bonus wave on each camp cleared.**
 
 ### Castle economy

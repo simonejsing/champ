@@ -2,6 +2,8 @@ using System.Linq;
 using Champ.Sim;
 using Xunit;
 
+#nullable enable
+
 public class MinionCombatTests
 {
     const float Dt = 1f / 60f;
@@ -27,13 +29,21 @@ public class MinionCombatTests
         return all;
     }
 
-    // Discovers the Forest without a fight and parks the hero at home, out of everything.
+    // The Forest discovered the proper way -- its den beaten first -- and then the den back at
+    // full strength, as if it had respawned; the hero parked at home, out of everything.
     static CastleWorld Discovered()
     {
         var world = new CastleWorld { Invulnerable = true };
+        var den = world.HalfwayCamp(Forest)!;
+        foreach (var m in den.Monsters)
+            m.Health = 0f;
         world.PlaceHero(world.Objectives[Forest].Center);
         world.Tick(Dt, Still);
+        Assert.True(world.Discovered(Forest));
+        den.Respawn = 0.001f;
         world.PlaceHero(CastleWorld.Home);
+        world.Tick(Dt, Still);
+        Assert.False(den.Cleared);
         world.Invulnerable = false;
         return world;
     }

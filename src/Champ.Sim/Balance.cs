@@ -69,6 +69,15 @@ namespace Champ.Sim
         /// <summary>Minions per wave.</summary>
         public const int WaveSize = 3;
 
+        /// <summary>
+        /// Light bearers per wave. A wave whose bearers are all dead is lost in the dark: the rest
+        /// of it fade away over <see cref="LostFadeTime"/>.
+        /// </summary>
+        public const int WaveBearers = 1;
+
+        /// <summary>Seconds a wave lost in the dark takes to fade away.</summary>
+        public const float LostFadeTime = 1.5f;
+
         /// <summary>Seconds between waves down each discovered lane.</summary>
         public const float WaveInterval = 30f;
 
