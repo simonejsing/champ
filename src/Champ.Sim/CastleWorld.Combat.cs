@@ -29,6 +29,21 @@ namespace Champ.Sim
         }
     }
 
+    /// <summary>Resources gathered into the stockpile this tick, and where -- hero or minion.</summary>
+    public readonly struct Gain
+    {
+        public Vec2 At { get; }
+        public ResourceKind Kind { get; }
+        public int Amount { get; }
+
+        public Gain(Vec2 at, ResourceKind kind, int amount)
+        {
+            At = at;
+            Kind = kind;
+            Amount = amount;
+        }
+    }
+
     public sealed partial class CastleWorld
     {
         public float HeroHealth { get; private set; } = Balance.HeroMaxHealth;
@@ -56,6 +71,17 @@ namespace Champ.Sim
         /// <summary>Every blow that landed during the last <see cref="Tick"/>.</summary>
         public IReadOnlyList<Hit> Hits => _hits;
 
+        readonly List<Gain> _gains = new List<Gain>();
+
+        /// <summary>Everything gathered into the stockpile during the last <see cref="Tick"/>.</summary>
+        public IReadOnlyList<Gain> Gains => _gains;
+
+        void AddGain(Vec2 at, ResourceKind kind, int amount)
+        {
+            Stockpile.Add(kind, amount);
+            _gains.Add(new Gain(at, kind, amount));
+        }
+
         /// <summary>
         /// Advances the world by <paramref name="dt"/> seconds. <paramref name="input"/> is the
         /// movement direction (any length; zero stands still), <paramref name="gather"/> whether
@@ -64,6 +90,8 @@ namespace Champ.Sim
         public void Tick(float dt, Vec2 input, bool gather = false, bool attack = false)
         {
             _hits.Clear();
+            _gains.Clear();
+            _announcements.Clear();
             SinceSwing += dt;
             SinceHurt += dt;
             _attackCooldown -= dt;
@@ -101,6 +129,7 @@ namespace Champ.Sim
             for (var c = 0; c < Camps.Count; c++)
                 TickCamp(Camps[c], dt);
             OpenLanes();
+            TickMinions(dt);
         }
 
         // Lanes open in order, Forest first. Index i is the lane to Objectives[i].

@@ -1,0 +1,65 @@
+using System.Collections.Generic;
+
+namespace Champ.Sim
+{
+    public enum MinionState
+    {
+        /// <summary>Walking the lane in file behind the wave's leader.</summary>
+        Marching,
+
+        /// <summary>Arrived; heading for its own spot round the objective.</summary>
+        Settling,
+
+        /// <summary>At its spot, gathering whenever the objective is unguarded.</summary>
+        Gathering
+    }
+
+    /// <summary>
+    /// One of the castle's workers. It walks its lane to the objective and gathers there until it
+    /// expires: it loses health steadily from the moment it sets out, so the healthier it arrives,
+    /// the longer it works.
+    /// </summary>
+    public sealed class Minion
+    {
+        public Wave Wave { get; }
+
+        /// <summary>Its place in the file: 0 leads.</summary>
+        public int Index { get; }
+
+        public Vec2 Position { get; internal set; }
+        public float Health { get; internal set; }
+        public float MaxHealth { get; }
+        public MinionState State { get; internal set; }
+
+        public bool Alive => Health > 0f;
+
+        /// <summary>Distance walked along the lane; negative while still waiting its turn to set out.</summary>
+        internal float Along { get; set; }
+
+        /// <summary>Where round the objective it works.</summary>
+        internal Vec2 Spot { get; set; }
+
+        /// <summary>Gathered so far but not yet a whole unit; whole units go straight to the stockpile.</summary>
+        internal float Carry { get; set; }
+
+        public Minion(Wave wave, int index, float maxHealth)
+        {
+            Wave = wave;
+            Index = index;
+            MaxHealth = maxHealth;
+            Health = maxHealth;
+        }
+    }
+
+    /// <summary>A group of minions sent down one lane together.</summary>
+    public sealed class Wave
+    {
+        /// <summary>Index into <see cref="CastleWorld.Objectives"/> of the lane it walks.</summary>
+        public int Lane { get; }
+
+        internal readonly List<Minion> MinionList = new List<Minion>();
+        public IReadOnlyList<Minion> Minions => MinionList;
+
+        public Wave(int lane) => Lane = lane;
+    }
+}

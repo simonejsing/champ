@@ -100,7 +100,7 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
    Added from feedback: lanes must be taken in order, starting with the Forest. Monsters on a
    locked lane are warded (blue, "Immune"), locked objectives are labelled "(locked)", and a locked
    clearing says which lane to clear first.
-5. 🔶 **Lairs and respawning.** Every camp has a lair, a solid stone mound beside the den or
+5. ✅ **Lairs and respawning.** Every camp has a lair, a solid stone mound beside the den or
    behind the guard camp (400 HP for dens, 700 for guards). A cleared camp shows "Back in Ns" over
    its lair and returns whole at its posts after 45 s (dens) or 60 s (guards), guarding its
    objective again. Striking a lair calls its camp; razing it leaves rubble and the camp never
@@ -108,8 +108,16 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
    locked), camps (red standing, blue warded, grey respawning, gone once razed) and the hero.
 
 ### Minions
-6. ⬜ **Lane unlock and first waves.** Discovering an objective unlocks its lane. Waves of three
-   walk out in a line, gather, and slowly die off. No fighting yet.
+6. 🔶 **Lane unlock and first waves.** Walking into an open lane's objective discovers it (an
+   announcement says so). From then a wave of 3 minions sets out every 30 s, the first at once,
+   from just outside that lane's gate, walking the lane in single file to the objective, where
+   they spread round the clearing and gather (about 1 resource per 4 s each, straight into the
+   stockpile, with "+1" over them). They lose health steadily and live about a minute, so the
+   longer they survive after arriving, the more they bring in. Like the hero, they gather nothing
+   while a camp on the lane stands. Minions and monsters ignore each other for now. HUD shows the
+   next wave per discovered lane; minions show on the minimap.
+   Added from feedback: a green health bar over every minion's head, and a marker at each
+   discovered lane's spawn point with a "Next wave Ns" countdown over it.
 7. ⬜ **Minions fight.** Monsters and minions fight each other.
 8. ⬜ **Light bearer.** One minion per wave carries a real light; if it dies, the wave fades out.
 9. ⬜ **Bonus wave on each camp cleared.**

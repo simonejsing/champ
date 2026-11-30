@@ -9,7 +9,7 @@ public class GatherTests
 
     static CastleWorld AtObjective(string name, out ResourceKind resource, bool clearLane = true)
     {
-        var world = new CastleWorld();
+        var world = new CastleWorld { WavesPaused = true }; // the hero's gathering alone
         if (clearLane)
             ClearAllCamps(world);
         var o = world.Objectives.Single(x => x.Name == name);
@@ -73,7 +73,7 @@ public class GatherTests
     [Fact]
     public void An_objective_with_no_camps_on_its_lane_is_open_from_the_start()
     {
-        var world = new CastleWorld();
+        var world = new CastleWorld { WavesPaused = true }; // the hero's gathering alone
         for (var i = 0; i < world.Objectives.Count; i++)
         {
             var guarded = world.Camps.Any(c => c.Objective == i);
@@ -84,7 +84,7 @@ public class GatherTests
     [Fact]
     public void Nothing_is_gathered_outside_a_clearing()
     {
-        var world = new CastleWorld();
+        var world = new CastleWorld { WavesPaused = true }; // the hero's gathering alone
         world.PlaceHero(new Vec2(0f, -60f));
         Hold(world, Balance.HeroGatherTime * 3f, Still, gather: true);
         Assert.Equal(0, world.Stockpile[ResourceKind.Iron]);
@@ -108,7 +108,7 @@ public class GatherTests
     [Fact]
     public void Debug_grant_adds_every_resource()
     {
-        var world = new CastleWorld();
+        var world = new CastleWorld { WavesPaused = true }; // the hero's gathering alone
         world.Stockpile.AddAll(Balance.DebugResourceGrant);
         foreach (ResourceKind kind in System.Enum.GetValues(typeof(ResourceKind)))
             Assert.Equal(Balance.DebugResourceGrant, world.Stockpile[kind]);

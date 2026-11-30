@@ -63,6 +63,19 @@ namespace Champ.Unity
 
         // Every blow that landed across this frame's steps, for damage numbers.
         readonly System.Collections.Generic.List<Hit> _frameHits = new System.Collections.Generic.List<Hit>();
+
+        // Everything gathered across this frame's steps, for "+1" text over whoever gathered it.
+        readonly System.Collections.Generic.List<Gain> _frameGains = new System.Collections.Generic.List<Gain>();
+
+        // Announcements, shown big across the top of the screen for a few seconds each.
+        struct Toast
+        {
+            public string Text;
+            public float Born;
+        }
+
+        const float ToastLife = 5f;
+        readonly System.Collections.Generic.List<Toast> _toasts = new System.Collections.Generic.List<Toast>();
         GUIStyle _hudStyle;
         GUIStyle _smallStyle;
         readonly System.Collections.Generic.List<Rect> _placedLabels = new System.Collections.Generic.List<Rect>();
@@ -421,14 +434,19 @@ namespace Champ.Unity
             // many ordinary ones: one 16x frame is a quarter second of game, in which a charging
             // boar would otherwise cover 5 m in one leap -- through the hero, or a wall.
             _frameHits.Clear();
+            _frameGains.Clear();
             for (var left = Time.deltaTime; left > 0f; left -= MaxStep)
             {
                 _world.Tick(Mathf.Min(left, MaxStep), move, gather, attack);
                 _frameHits.AddRange(_world.Hits);
+                _frameGains.AddRange(_world.Gains);
+                for (var i = 0; i < _world.Announcements.Count; i++)
+                    _toasts.Add(new Toast { Text = _world.Announcements[i], Born = Time.unscaledTime });
             }
 
             NoteGathered();
             ShowCombat();
+            ShowMinions();
 
             // A jump no run could make -- a recall or respawn landing -- cuts the camera straight
             // to the hero instead of easing it across half the map.
@@ -469,25 +487,16 @@ namespace Champ.Unity
 
         const float FloatingTextLife = 1.2f;
         readonly System.Collections.Generic.List<FloatingText> _floating = new System.Collections.Generic.List<FloatingText>();
-        int[] _lastStock;
 
-        // Diffs the stockpile against last frame and floats the gains off the hero. Watching the
-        // stockpile rather than the gather call means minions' deliveries can show the same way.
+        // "+1 Wood" over whoever gathered it, the hero or a minion at its objective.
         void NoteGathered()
         {
-            _lastStock ??= new int[AllResources.Length];
-            for (var i = 0; i < AllResources.Length; i++)
+            for (var i = 0; i < _frameGains.Count; i++)
             {
-                var kind = AllResources[i];
-                var now = _world.Stockpile[kind];
-                var gained = now - _lastStock[i];
-                _lastStock[i] = now;
-                // Big jumps are the debug grant, which the HUD already shows.
-                if (gained <= 0 || gained >= Balance.DebugResourceGrant)
-                    continue;
+                var g = _frameGains[i];
                 // Lifted towards white: the plain resource colour vanishes over its own ground.
-                AddFloating(new Vector3(_world.Hero.X, FloorHeight, _world.Hero.Y),
-                    "+" + gained + " " + kind, Color.Lerp(ResourceColor(kind), Color.white, 0.45f));
+                AddFloating(new Vector3(g.At.X, FloorHeight, g.At.Y),
+                    "+" + g.Amount + " " + g.Kind, Color.Lerp(ResourceColor(g.Kind), Color.white, 0.45f));
             }
         }
 
@@ -732,8 +741,10 @@ namespace Champ.Unity
 
             DrawMonsterHealth();
             DrawLairs();
+            DrawMinions();
             DrawMinimap();
             DrawFloatingText();
+            DrawToasts(hudBottom);
             DrawHeroHealth();
             if (_world.HeroDead)
                 DrawDeath();
@@ -892,7 +903,25 @@ namespace Champ.Unity
                     "Speed x" + Time.timeScale, _hudStyle);
             }
 
-            return panel.yMax;
+            // Next wave out to each discovered objective.
+            var waves = "";
+            for (var i = 0; i < _world.Objectives.Count; i++)
+            {
+                if (!_world.Discovered(i))
+                    continue;
+                waves += (waves.Length == 0 ? "Next wave:  " : "    ") +
+                         _world.Objectives[i].Name + " " + Mathf.CeilToInt(_world.NextWave(i)) + "s";
+            }
+
+            if (waves.Length == 0)
+                return panel.yMax;
+            _smallStyle ??= new GUIStyle(_labelStyle) { fontSize = Mathf.Max(12, Screen.height / 52) };
+            var line = new Rect(0f, panel.yMax + 2f, Screen.width, _smallStyle.fontSize * 1.6f);
+            var old = _labelStyle;
+            _labelStyle = _smallStyle;
+            ShadowedLabel(line, waves, MinionColor);
+            _labelStyle = old;
+            return line.yMax;
         }
 
         Rect HeroBarRect()
@@ -969,6 +998,127 @@ namespace Champ.Unity
             return false;
         }
 
+        // ---- Minions ----
+
+        // The castle's own colour: the minions' tunics, their minimap dots and health bars.
+        static readonly Color MinionColor = new Color(0.45f, 0.7f, 1f);
+
+        readonly System.Collections.Generic.Dictionary<Minion, SpriteRenderer> _minionViews =
+            new System.Collections.Generic.Dictionary<Minion, SpriteRenderer>();
+        readonly System.Collections.Generic.HashSet<Minion> _minionsSeen = new System.Collections.Generic.HashSet<Minion>();
+        readonly System.Collections.Generic.List<Minion> _minionsGone = new System.Collections.Generic.List<Minion>();
+        Sprite _minionSprite;
+
+        // One sprite per living minion, made as it sets out and dropped as it dies; it faces the
+        // way it is walking.
+        void ShowMinions()
+        {
+            _minionsSeen.Clear();
+            for (var w = 0; w < _world.Waves.Count; w++)
+            {
+                var wave = _world.Waves[w];
+                for (var i = 0; i < wave.Minions.Count; i++)
+                {
+                    var m = wave.Minions[i];
+                    _minionsSeen.Add(m);
+                    if (!_minionViews.TryGetValue(m, out var renderer))
+                    {
+                        _minionSprite ??= PixelSprite(MinionPixels.CreateArgb(), MinionPixels.Width, MinionPixels.Height,
+                            Balance.MinionHalf * 2f * 2.6f);
+                        var go = new GameObject("Minion");
+                        go.transform.SetParent(transform, false);
+                        go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                        renderer = go.AddComponent<SpriteRenderer>();
+                        renderer.sprite = _minionSprite;
+                        renderer.shadowCastingMode = ShadowCastingMode.Off;
+                        renderer.receiveShadows = false;
+                        _minionViews.Add(m, renderer);
+                    }
+
+                    var at = new Vector3(m.Position.X, FloorHeight + 0.004f, m.Position.Y);
+                    var dx = at.x - renderer.transform.position.x;
+                    if (Mathf.Abs(dx) > 0.001f)
+                        renderer.flipX = dx < 0f;
+                    renderer.transform.position = at;
+                }
+            }
+
+            _minionsGone.Clear();
+            foreach (var pair in _minionViews)
+            {
+                if (!_minionsSeen.Contains(pair.Key))
+                    _minionsGone.Add(pair.Key);
+            }
+
+            for (var i = 0; i < _minionsGone.Count; i++)
+            {
+                Destroy(_minionViews[_minionsGone[i]].gameObject);
+                _minionViews.Remove(_minionsGone[i]);
+            }
+        }
+
+        // Minion health: green, to tell it apart from the monsters' red at a glance.
+        static readonly Color MinionHealthColor = new Color(0.35f, 0.85f, 0.4f);
+
+        // Over each minion's head, the size of a monster's bar: how much working life it has
+        // left. Then, at each discovered lane's spawn point, a countdown to its next wave.
+        void DrawMinions()
+        {
+            var w = Mathf.Max(26f, Screen.height / 30f);
+            var h = Mathf.Max(4f, Screen.height / 180f);
+            for (var wi = 0; wi < _world.Waves.Count; wi++)
+            {
+                var wave = _world.Waves[wi];
+                for (var i = 0; i < wave.Minions.Count; i++)
+                {
+                    var m = wave.Minions[i];
+                    var sp = _camera.WorldToScreenPoint(new Vector3(m.Position.X, FloorHeight, m.Position.Y + 0.5f));
+                    var gy = Screen.height - sp.y;
+                    if (sp.x < -w || sp.x > Screen.width + w || gy < 0f || gy > Screen.height)
+                        continue;
+                    Bar(new Rect(sp.x - w * 0.5f, gy - h, w, h), m.Health / m.MaxHealth, MinionHealthColor);
+                }
+            }
+
+            for (var lane = 0; lane < _world.Objectives.Count; lane++)
+            {
+                if (!_world.Discovered(lane))
+                    continue;
+                var at = _world.LaneStart(lane);
+                var sp = _camera.WorldToScreenPoint(new Vector3(at.X, FloorHeight, at.Y));
+                var gy = Screen.height - sp.y;
+                if (sp.x < -100f || sp.x > Screen.width + 100f || gy < -30f || gy > Screen.height + 30f)
+                    continue;
+                // A small banner-ish marker on the spawn spot, then the countdown over it.
+                var dot = Mathf.Max(8f, Screen.height / 70f);
+                GUI.DrawTexture(new Rect(sp.x - dot * 0.5f - 1f, gy - dot * 0.5f - 1f, dot + 2f, dot + 2f), Texture2D.whiteTexture,
+                    ScaleMode.StretchToFill, false, 0f, Color.black, 0f, dot);
+                GUI.DrawTexture(new Rect(sp.x - dot * 0.5f, gy - dot * 0.5f, dot, dot), Texture2D.whiteTexture,
+                    ScaleMode.StretchToFill, false, 0f, MinionColor, 0f, dot);
+                var next = _world.WavesPaused ? "Waves paused" : "Next wave " + Mathf.CeilToInt(_world.NextWave(lane)) + "s";
+                ShadowedLabel(new Rect(sp.x - 150f, gy - dot - 28f, 300f, 26f), next, MinionColor);
+            }
+        }
+
+        // Announcements across the top, under the stockpile, fading out over their last second.
+        void DrawToasts(float top)
+        {
+            var y = top + 8f;
+            for (var i = _toasts.Count - 1; i >= 0; i--)
+            {
+                var age = Time.unscaledTime - _toasts[i].Born;
+                if (age > ToastLife)
+                {
+                    _toasts.RemoveAt(i);
+                    continue;
+                }
+
+                var color = new Color(0.75f, 1f, 0.75f, Mathf.Clamp01(ToastLife - age));
+                ShadowedLabel(new Rect(0f, y, Screen.width, 30f), _toasts[i].Text, color);
+                y += 30f;
+            }
+        }
+
         // ---- Minimap ----
 
         // Bottom-right, square, above the controls line.
@@ -1035,6 +1185,13 @@ namespace Champ.Unity
                     : new Color(0.95f, 0.25f, 0.2f);
                 Dot(camp.Center, dot, Color.black);
                 Dot(camp.Center, dot - 2f, color);
+            }
+
+            for (var w = 0; w < _world.Waves.Count; w++)
+            {
+                var wave = _world.Waves[w];
+                for (var i = 0; i < wave.Minions.Count; i++)
+                    Dot(wave.Minions[i].Position, Mathf.Max(3f, dot * 0.5f), MinionColor);
             }
 
             if (!_world.HeroDead)

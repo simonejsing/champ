@@ -64,6 +64,33 @@ namespace Champ.Sim
         /// <summary>Distance from the keep's centre to each lane's halfway camp.</summary>
         public const float HalfwayCampDistance = 60f;
 
+        // ---- Minions ----
+
+        /// <summary>Minions per wave.</summary>
+        public const int WaveSize = 3;
+
+        /// <summary>Seconds between waves down each discovered lane.</summary>
+        public const float WaveInterval = 30f;
+
+        public const float MinionMaxHealth = 30f;
+
+        /// <summary>
+        /// Health a minion loses every second, from the moment it sets out. 30 health at 0.5 a
+        /// second is a minute's life: some 20 s of it walking the lane, the rest gathering.
+        /// </summary>
+        public const float MinionDecay = 0.5f;
+
+        public const float MinionSpeed = 4.5f;
+
+        /// <summary>Resources one gathering minion adds per second.</summary>
+        public const float MinionGatherRate = 0.25f;
+
+        /// <summary>Gap between minions walking in file.</summary>
+        public const float MinionSpacing = 1.2f;
+
+        /// <summary>Half the side of a minion's square body.</summary>
+        public const float MinionHalf = 0.25f;
+
         // ---- Lairs ----
 
         /// <summary>Lair health: a wolf den's, then an objective guard's.</summary>

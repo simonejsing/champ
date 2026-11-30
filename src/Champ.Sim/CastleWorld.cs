@@ -98,6 +98,9 @@ namespace Champ.Sim
             Camps = BuildCamps(Objectives);
             _lanesOpen = new bool[Objectives.Count];
             _lanesOpen[0] = true; // the Forest: where every game starts
+            _discovered = new bool[Objectives.Count];
+            _nextWave = new float[Objectives.Count];
+            _sent = new int[Objectives.Count];
         }
 
         /// <summary>
@@ -147,7 +150,7 @@ namespace Champ.Sim
                 var swing = (Gather ?? 0f) + dt;
                 if (swing >= Balance.HeroGatherTime)
                 {
-                    Stockpile.Add(Objectives[objective].Resource, Balance.HeroGatherAmount);
+                    AddGain(Hero, Objectives[objective].Resource, Balance.HeroGatherAmount);
                     swing -= Balance.HeroGatherTime;
                 }
 
