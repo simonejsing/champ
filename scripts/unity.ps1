@@ -35,7 +35,9 @@ function Get-EditorCandidates([string]$v) {
     }
     return @(
         (Join-Path $env:ProgramFiles "Unity\Hub\Editor\$v\Editor\Unity.exe"),
-        (Join-Path $env:ProgramFiles "Unity $v\Editor\Unity.exe")
+        (Join-Path $env:ProgramFiles "Unity $v\Editor\Unity.exe"),
+        # Hub installs to a per-user folder when its install location is set there.
+        (Join-Path $HOME "Unity\$v\Editor\Unity.exe")
     )
 }
 

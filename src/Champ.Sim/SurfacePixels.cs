@@ -93,6 +93,20 @@ namespace Champ.Sim
                     return Grass(x, y);
                 case SurfaceKind.Path:
                     return Path(x, y);
+                // Objective clearings: each its own earth, flecked with what is gathered there,
+                // so a lane's end reads at a glance even before anything else stands on it.
+                case SurfaceKind.Forest:
+                    // Dark loam under the canopy, strewn with pale needles.
+                    return Earth(x, y, 50, 66, 38, 11u, 34, 30, 14, 0.66f);
+                case SurfaceKind.Quarry:
+                    // Pale crushed stone with lighter chips.
+                    return Earth(x, y, 112, 110, 104, 23u, 30, 30, 30, 0.6f);
+                case SurfaceKind.IronMine:
+                    // Rust-dark spoil with dull red ore grit.
+                    return Earth(x, y, 84, 58, 46, 37u, 34, 8, 0, 0.64f);
+                case SurfaceKind.GoldMine:
+                    // Ochre sand with bright glints.
+                    return Earth(x, y, 140, 114, 64, 53u, 60, 52, 10, 0.7f);
                 case SurfaceKind.Wall:
                     // Small dark courses; the keep should read as coarser masonry than its floor.
                     return Masonry(x, y, 16, 8, 58, 54, 50, 13, 9, 401u);
@@ -147,6 +161,31 @@ namespace Champ.Sim
                 vr -= seam;
                 vg -= seam;
                 vb -= seam;
+            }
+
+            return Pack(vr, vg, vb);
+        }
+
+        /// <summary>
+        /// Loose ground: a base tone with broad shading, plus flecks of
+        /// (<paramref name="fr"/>, <paramref name="fg"/>, <paramref name="fb"/>) added wherever a
+        /// fine noise field clears <paramref name="threshold"/>, fading in like the path pebbles.
+        /// </summary>
+        static uint Earth(int x, int y, int r, int g, int b, uint seed, int fr, int fg, int fb, float threshold)
+        {
+            var shade = Fbm(x, y, seed);
+            var grain = Grain(x, y, seed + 503u, 3);
+            var vr = r + (int)(shade * 22f) + grain;
+            var vg = g + (int)(shade * 20f) + grain;
+            var vb = b + (int)(shade * 16f) + grain;
+
+            var fleck = Noise(x, y, 32, seed + 211u);
+            if (fleck > threshold)
+            {
+                var t = (fleck - threshold) / (1f - threshold);
+                vr += (int)(t * fr);
+                vg += (int)(t * fg);
+                vb += (int)(t * fb);
             }
 
             return Pack(vr, vg, vb);

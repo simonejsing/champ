@@ -40,19 +40,46 @@ namespace Champ.Sim
         public IReadOnlyList<Aabb> Walls { get; }
 
         /// <summary>
-        /// Torch posts: around all four outer walls, flanking the south gate, down both sides of
-        /// the path, and through the rooms inside the keep. Decoration only -- they don't block
-        /// the hero.
+        /// Torch posts: around all four outer walls, flanking every gate, down the first stretch of
+        /// each lane, at the corners of each objective clearing, and through the rooms inside the
+        /// keep. Decoration only -- they don't block the hero.
         /// </summary>
         public IReadOnlyList<Vec2> Torches { get; }
+
+        /// <summary>
+        /// One neutral objective per lane, in gate order: west (forest), east (quarry),
+        /// south (iron mine), north (gold mine).
+        /// </summary>
+        public IReadOnlyList<Objective> Objectives { get; }
+
+        /// <summary>Scenery: trees, rocks and ore around the objectives and out in the wilds.</summary>
+        public IReadOnlyList<Prop> Props { get; }
+
+        /// <summary>Half the map's side. The keep sits at the centre, lanes run out to near the edge.</summary>
+        public const float MapHalf = 130f;
+
+        /// <summary>Distance from the keep's centre to each objective's centre.</summary>
+        public const float ObjectiveDistance = 110f;
+
+        /// <summary>Side of each square objective clearing.</summary>
+        public const float ObjectiveSize = 24f;
+
+        /// <summary>Half the width of every lane path and gate opening.</summary>
+        public const float LaneHalfWidth = 2f;
+
+        // The keep's outer wall faces.
+        const float KeepHalfW = 16f;
+        const float KeepHalfH = 10f;
 
         public CastleWorld()
         {
             Hero = new Vec2(0f, -7.2f);
-            Bounds = new Aabb(-60f, -40f, 120f, 80f);
-            Surfaces = BuildSurfaces(Bounds);
+            Bounds = new Aabb(-MapHalf, -MapHalf, MapHalf * 2f, MapHalf * 2f);
+            Objectives = BuildObjectives();
+            Surfaces = BuildSurfaces(Bounds, Objectives);
             Walls = BuildKeep();
-            Torches = BuildTorches();
+            Torches = BuildTorches(Objectives);
+            Props = BuildProps(Objectives);
         }
 
         public void Tick(float dt, Vec2 input)
@@ -127,36 +154,56 @@ namespace Champ.Sim
             return false;
         }
 
-        static List<Surface> BuildSurfaces(Aabb bounds)
+        static List<Objective> BuildObjectives()
         {
-            // Back-to-front. The path is 4 wide to match the south gate opening and runs
-            // from the south map edge up to the keep's outer wall.
-            return new List<Surface>
+            const float d = ObjectiveDistance;
+            const float half = ObjectiveSize * 0.5f;
+            return new List<Objective>
             {
-                new(bounds, SurfaceKind.Grass),
-                new(new Aabb(-2f, -40f, 4f, 30f), SurfaceKind.Path),
-                new(new Aabb(-16f, -10f, 32f, 20f), SurfaceKind.Stone),
+                new("Forest", ResourceKind.Wood, new Aabb(-d - half, -half, ObjectiveSize, ObjectiveSize),
+                    SurfaceKind.Forest, PropKind.Tree),
+                new("Quarry", ResourceKind.Stone, new Aabb(d - half, -half, ObjectiveSize, ObjectiveSize),
+                    SurfaceKind.Quarry, PropKind.Rock),
+                new("Iron Mine", ResourceKind.Iron, new Aabb(-half, -d - half, ObjectiveSize, ObjectiveSize),
+                    SurfaceKind.IronMine, PropKind.IronOre),
+                new("Gold Mine", ResourceKind.Gold, new Aabb(-half, d - half, ObjectiveSize, ObjectiveSize),
+                    SurfaceKind.GoldMine, PropKind.GoldOre),
             };
         }
 
-        static List<Vec2> BuildTorches()
+        static List<Surface> BuildSurfaces(Aabb bounds, IReadOnlyList<Objective> objectives)
+        {
+            // Back-to-front: grass everywhere, the objective clearings, the four lane paths
+            // (4 wide, matching the gate openings) from each wall face to its clearing's near
+            // edge, and the keep's stone floor on top.
+            const float w = LaneHalfWidth * 2f;
+            const float reach = ObjectiveDistance - ObjectiveSize * 0.5f;
+            var surfaces = new List<Surface> { new(bounds, SurfaceKind.Grass) };
+            for (var i = 0; i < objectives.Count; i++)
+                surfaces.Add(new Surface(objectives[i].Area, objectives[i].Ground));
+            surfaces.Add(new Surface(new Aabb(-reach, -LaneHalfWidth, reach - KeepHalfW, w), SurfaceKind.Path));
+            surfaces.Add(new Surface(new Aabb(KeepHalfW, -LaneHalfWidth, reach - KeepHalfW, w), SurfaceKind.Path));
+            surfaces.Add(new Surface(new Aabb(-LaneHalfWidth, -reach, w, reach - KeepHalfH), SurfaceKind.Path));
+            surfaces.Add(new Surface(new Aabb(-LaneHalfWidth, KeepHalfH, w, reach - KeepHalfH), SurfaceKind.Path));
+            surfaces.Add(new Surface(new Aabb(-KeepHalfW, -KeepHalfH, KeepHalfW * 2f, KeepHalfH * 2f), SurfaceKind.Stone));
+            return surfaces;
+        }
+
+        static List<Vec2> BuildTorches(IReadOnlyList<Objective> objectives)
         {
             // Outside, 2.5 units clear of the outer wall faces (the walls span x +-16, y +-10);
             // inside, one in each room. The renderer's lights cast shadows, so a torch on
             // one side of a wall never lights the other.
-            return new List<Vec2>
+            var torches = new List<Vec2>
             {
-                // South wall; the +-3 pair flanks the 4-wide gate.
+                // South and north walls; the +-3 pairs flank the 4-wide gates.
                 new(-14f, -12.5f), new(-8f, -12.5f), new(-3f, -12.5f), new(3f, -12.5f), new(8f, -12.5f), new(14f, -12.5f),
-                // North wall
-                new(-14f, 12.5f), new(-7f, 12.5f), new(0f, 12.5f), new(7f, 12.5f), new(14f, 12.5f),
-                // West and east walls
-                new(-18.5f, -6f), new(-18.5f, 0f), new(-18.5f, 6f),
-                new(18.5f, -6f), new(18.5f, 0f), new(18.5f, 6f),
+                new(-14f, 12.5f), new(-8f, 12.5f), new(-3f, 12.5f), new(3f, 12.5f), new(8f, 12.5f), new(14f, 12.5f),
+                // West and east walls, again flanking the gates at +-3.
+                new(-18.5f, -7f), new(-18.5f, -3f), new(-18.5f, 3f), new(-18.5f, 7f),
+                new(18.5f, -7f), new(18.5f, -3f), new(18.5f, 3f), new(18.5f, 7f),
                 // Corners
                 new(-18.5f, -12.5f), new(18.5f, -12.5f), new(-18.5f, 12.5f), new(18.5f, 12.5f),
-                // Both sides of the 4-wide path
-                new(-3f, -18f), new(3f, -18f), new(-3f, -25f), new(3f, -25f), new(-3f, -32f), new(3f, -32f),
                 // Inside the keep: courtyard, both side chambers, the throne area between them, the
                 // two side corridors and the north room.
                 new(-7f, -6f), new(7f, -6f), new(-7f, 0f), new(7f, 0f),
@@ -165,6 +212,112 @@ namespace Champ.Sim
                 new(-13f, 3f), new(13f, 3f),
                 new(-9f, 8f), new(9f, 8f),
             };
+
+            // Both sides of each lane for its first stretch out of the gate, so leaving the keep
+            // feels like walking a road rather than stepping off into the dark.
+            for (var step = 8f; step <= 22f; step += 7f)
+            {
+                torches.Add(new Vec2(-KeepHalfW - step, -3f));
+                torches.Add(new Vec2(-KeepHalfW - step, 3f));
+                torches.Add(new Vec2(KeepHalfW + step, -3f));
+                torches.Add(new Vec2(KeepHalfW + step, 3f));
+                torches.Add(new Vec2(-3f, -KeepHalfH - step));
+                torches.Add(new Vec2(3f, -KeepHalfH - step));
+                torches.Add(new Vec2(-3f, KeepHalfH + step));
+                torches.Add(new Vec2(3f, KeepHalfH + step));
+            }
+
+            // A beacon at each corner of every objective clearing, so the lane's end shows
+            // from a distance.
+            const float inset = 3f;
+            for (var i = 0; i < objectives.Count; i++)
+            {
+                var a = objectives[i].Area;
+                torches.Add(new Vec2(a.Left + inset, a.Bottom + inset));
+                torches.Add(new Vec2(a.Right - inset, a.Bottom + inset));
+                torches.Add(new Vec2(a.Left + inset, a.Top - inset));
+                torches.Add(new Vec2(a.Right - inset, a.Top - inset));
+            }
+
+            return torches;
+        }
+
+        static List<Prop> BuildProps(IReadOnlyList<Objective> objectives)
+        {
+            var props = new List<Prop>();
+
+            // Around each objective: a loose grid of its own prop, jittered, with the middle
+            // left open as the gathering spot and the lane's approach kept clear.
+            const float spacing = 3.2f;
+            for (var i = 0; i < objectives.Count; i++)
+            {
+                var o = objectives[i];
+                var c = o.Center;
+                var a = o.Area;
+                // Unit vector from the clearing back towards the keep -- the side the lane enters.
+                var home = (new Vec2(0f, 0f) - c).Normalized();
+                var cell = 0;
+                for (var y = a.Bottom + 2f; y <= a.Top - 2f; y += spacing)
+                for (var x = a.Left + 2f; x <= a.Right - 2f; x += spacing)
+                {
+                    cell++;
+                    var h = Hash(cell, i, 7u);
+                    var px = x + ((h & 0xFF) / 255f - 0.5f) * 1.6f;
+                    var py = y + (((h >> 8) & 0xFF) / 255f - 0.5f) * 1.6f;
+                    var off = new Vec2(px - c.X, py - c.Y);
+                    if (off.Length < 5f)
+                        continue;
+                    // Keep the lane's line into the clearing open on the keep side.
+                    var along = off.X * home.X + off.Y * home.Y;
+                    var across = MathF.Abs(off.X * home.Y - off.Y * home.X);
+                    if (along > 0f && across < LaneHalfWidth + 1.5f)
+                        continue;
+                    if ((h >> 16) % 4 == 0)
+                        continue;
+                    var size = PropSize(o.Props) * (0.8f + ((h >> 20) & 0xFF) / 255f * 0.4f);
+                    props.Add(new Prop(new Aabb(px - size * 0.5f, py - size * 0.5f, size, size), o.Props));
+                }
+            }
+
+            // The wilds between the lanes: scattered trees and the odd boulder, so the open
+            // ground has landmarks and movement across it reads. Kept off the lanes, out of the
+            // clearings and clear of the keep.
+            for (var n = 0; n < 900; n++)
+            {
+                var h = Hash(n, 0, 31u);
+                var px = ((h & 0xFFFF) / 65535f * 2f - 1f) * (MapHalf - 3f);
+                var py = (((h >> 16) & 0xFFFF) / 65535f * 2f - 1f) * (MapHalf - 3f);
+                if (MathF.Abs(px) < LaneHalfWidth + 6f || MathF.Abs(py) < LaneHalfWidth + 6f)
+                    continue;
+                if (MathF.Abs(px) < KeepHalfW + 12f && MathF.Abs(py) < KeepHalfH + 12f)
+                    continue;
+                var g = Hash(n, 1, 59u);
+                // Thin the scatter, a little denser further out.
+                var far = MathF.Max(MathF.Abs(px), MathF.Abs(py)) / MapHalf;
+                if ((g & 0xFF) / 255f > 0.12f + far * 0.15f)
+                    continue;
+                var kind = (g >> 8) % 6 == 0 ? PropKind.Rock : PropKind.Tree;
+                var size = PropSize(kind) * (0.8f + ((g >> 16) & 0xFF) / 255f * 0.5f);
+                props.Add(new Prop(new Aabb(px - size * 0.5f, py - size * 0.5f, size, size), kind));
+            }
+
+            return props;
+        }
+
+        static float PropSize(PropKind kind) => kind switch
+        {
+            PropKind.Tree => 1.6f,
+            PropKind.Rock => 1.4f,
+            _ => 1.1f,
+        };
+
+        // Deterministic layout hash -- System.Random's sequence differs between .NET and Unity's
+        // Mono, and the map must come out the same everywhere.
+        static uint Hash(int x, int y, uint seed)
+        {
+            var h = (uint)(x * 374761393) + (uint)(y * 668265263) + seed * 2246822519u;
+            h = (h ^ (h >> 13)) * 1274126177u;
+            return h ^ (h >> 16);
         }
 
         static List<Aabb> BuildKeep()
@@ -172,12 +325,15 @@ namespace Champ.Sim
             const float t = 1.2f;
             var walls = new List<Aabb>
             {
-                // Outer shell, south door opening from x = -2 to 2
-                new(-16f, -10f, 14f, t),
+                // Outer shell with a 4-wide gate in the middle of each side, one per lane.
+                new(-16f, -10f, 14f, t),          // south, either side of the gate
                 new(2f, -10f, 14f, t),
-                new(-16f, 10f - t, 32f, t),
-                new(-16f, -10f, t, 20f),
-                new(16f - t, -10f, t, 20f),
+                new(-16f, 10f - t, 14f, t),       // north
+                new(2f, 10f - t, 14f, t),
+                new(-16f, -10f, t, 8f),           // west
+                new(-16f, 2f, t, 8f),
+                new(16f - t, -10f, t, 8f),        // east
+                new(16f - t, 2f, t, 8f),
                 // Inner west chamber
                 new(-11f, -3f, t, 9f),
                 new(-11f, 6f, 7f, t),

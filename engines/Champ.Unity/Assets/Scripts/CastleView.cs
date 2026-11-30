@@ -48,7 +48,9 @@ namespace Champ.Unity
         Transform _heroLight;
         Material _blockMaterial;
         Texture2D[] _surfaceTextures;
+        Material[] _groundMaterials;
         Sprite _flameSprite;
+        GUIStyle _labelStyle;
 
         void Start()
         {
@@ -64,22 +66,15 @@ namespace Champ.Unity
             for (var i = 0; i < _world.Surfaces.Count; i++)
             {
                 var surface = _world.Surfaces[i];
-                var block = CreateBlock(
+                CreateGround(
                     surface.Box,
-                    (i - (_world.Surfaces.Count - 1)) * SurfaceStep,
-                    FloorHeight,
-                    Color.white,
-                    "Surface " + i,
-                    castsShadow: false);
-
-                // Tile the shared ground texels across the patch. White tint lets the
-                // texture's own colours through unchanged.
-                var material = block.GetComponent<Renderer>().material;
-                material.mainTexture = SurfaceTexture(surface.Kind);
-                material.mainTextureScale = new Vector2(
-                    surface.Box.W / SurfacePixels.WorldSize,
-                    surface.Box.H / SurfacePixels.WorldSize);
+                    FloorHeight + (i - (_world.Surfaces.Count - 1)) * SurfaceStep,
+                    surface.Kind,
+                    "Surface " + i);
             }
+
+            for (var i = 0; i < _world.Props.Count; i++)
+                CreateProp(_world.Props[i], "Prop " + i);
 
             for (var i = 0; i < _world.Walls.Count; i++)
             {
@@ -93,9 +88,9 @@ namespace Champ.Unity
             }
 
             // Built-in forward rendering lights each object with only pixelLightCount per-pixel
-            // lights (4 by default), and the grass is a single object -- without this most torch
-            // pools would never show. The + 1 is the hero's own light, which would otherwise drop
-            // out of the ground wherever enough torches were already in range of it.
+            // lights (4 by default) -- without this, torch pools would drop out wherever several
+            // overlap one piece of ground. The + 1 is the hero's own light, which would otherwise
+            // drop out of the ground wherever enough torches were already in range of it.
             QualitySettings.pixelLightCount = Mathf.Max(QualitySettings.pixelLightCount, _world.Torches.Count + 1);
             for (var i = 0; i < _world.Torches.Count; i++)
                 CreateTorch(_world.Torches[i], "Torch " + i);
@@ -204,6 +199,131 @@ namespace Champ.Unity
                     SurfacePixels.Size,
                     TextureWrapMode.Repeat);
             return _surfaceTextures[i];
+        }
+
+        // Ground is cut into chunks of at most this many units a side. Forward rendering draws an
+        // object once more for every light touching its bounds, so one map-sized grass slab would
+        // be redrawn whole for every torch on the map; chunks only pay for the lights near them.
+        const float GroundChunk = 16f;
+
+        // One flat, upward-facing quad per chunk, its UVs taken straight from world position so
+        // the tile runs seamlessly across chunk and patch boundaries alike.
+        void CreateGround(Aabb box, float topY, SurfaceKind kind, string name)
+        {
+            _groundMaterials ??= new Material[System.Enum.GetValues(typeof(SurfaceKind)).Length];
+            var material = _groundMaterials[(int)kind];
+            if (material == null)
+            {
+                _blockMaterial ??= Resources.Load<Material>("BlockMaterial");
+                // White tint lets the texture's own colours through unchanged.
+                material = new Material(_blockMaterial) { color = Color.white, mainTexture = SurfaceTexture(kind) };
+                _groundMaterials[(int)kind] = material;
+            }
+
+            for (var y0 = box.Bottom; y0 < box.Top - 0.001f; y0 += GroundChunk)
+            for (var x0 = box.Left; x0 < box.Right - 0.001f; x0 += GroundChunk)
+            {
+                var x1 = Mathf.Min(x0 + GroundChunk, box.Right);
+                var y1 = Mathf.Min(y0 + GroundChunk, box.Top);
+                var go = new GameObject(name);
+                go.transform.SetParent(transform, false);
+                var mesh = new Mesh
+                {
+                    vertices = new[]
+                    {
+                        new Vector3(x0, topY, y0), new Vector3(x0, topY, y1),
+                        new Vector3(x1, topY, y1), new Vector3(x1, topY, y0),
+                    },
+                    uv = new[]
+                    {
+                        new Vector2(x0, y0) / SurfacePixels.WorldSize, new Vector2(x0, y1) / SurfacePixels.WorldSize,
+                        new Vector2(x1, y1) / SurfacePixels.WorldSize, new Vector2(x1, y0) / SurfacePixels.WorldSize,
+                    },
+                    normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up },
+                    // Clockwise seen from above, the camera's side.
+                    triangles = new[] { 0, 1, 2, 0, 2, 3 },
+                };
+                mesh.RecalculateBounds();
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = go.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = material;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = true;
+            }
+        }
+
+        // Scenery stand-ins until the art pass: plain tinted blocks, tall enough to throw shadows
+        // in the hero's light.
+        void CreateProp(Prop prop, string name)
+        {
+            Color color;
+            float height;
+            switch (prop.Kind)
+            {
+                case PropKind.Tree:
+                    color = new Color(0.16f, 0.3f, 0.14f);
+                    height = 2.6f;
+                    break;
+                case PropKind.Rock:
+                    color = new Color(0.46f, 0.45f, 0.43f);
+                    height = 0.9f;
+                    break;
+                case PropKind.IronOre:
+                    color = new Color(0.45f, 0.24f, 0.18f);
+                    height = 0.8f;
+                    break;
+                default:
+                    color = new Color(0.95f, 0.75f, 0.25f);
+                    height = 0.7f;
+                    break;
+            }
+
+            CreateBlock(prop.Box, FloorHeight, height, color, name, castsShadow: true);
+        }
+
+        // Objective names, drawn over the world. One on screen sits above its clearing; one off
+        // screen is pinned to the screen edge in its direction with the distance to it, so every
+        // lane's end can be found from anywhere.
+        void OnGUI()
+        {
+            if (_world == null)
+                return;
+            _labelStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontStyle = FontStyle.Bold,
+                fontSize = Mathf.Max(14, Screen.height / 40),
+            };
+            const float margin = 60f;
+            for (var i = 0; i < _world.Objectives.Count; i++)
+            {
+                var o = _world.Objectives[i];
+                var c = o.Center;
+                var sp = _camera.WorldToScreenPoint(new Vector3(c.X, FloorHeight, c.Y));
+                // GUI space runs top-down; screen space bottom-up.
+                var gx = sp.x;
+                var gy = Screen.height - sp.y;
+                var onScreen = gx >= 0f && gx <= Screen.width && gy >= 0f && gy <= Screen.height;
+                string text;
+                if (onScreen)
+                {
+                    text = o.Name;
+                }
+                else
+                {
+                    gx = Mathf.Clamp(gx, margin, Screen.width - margin);
+                    gy = Mathf.Clamp(gy, margin * 0.5f, Screen.height - margin * 0.5f);
+                    var distance = (c - _world.Hero).Length;
+                    text = o.Name + "\n" + Mathf.RoundToInt(distance) + "m";
+                }
+
+                var rect = new Rect(gx - 100f, gy - 30f, 200f, 60f);
+                // A one-pixel drop shadow keeps the text readable over bright torchlight.
+                _labelStyle.normal.textColor = Color.black;
+                GUI.Label(new Rect(rect.x + 1f, rect.y + 1f, rect.width, rect.height), text, _labelStyle);
+                _labelStyle.normal.textColor = new Color(1f, 0.9f, 0.6f);
+                GUI.Label(rect, text, _labelStyle);
+            }
         }
 
         GameObject CreateBlock(Aabb box, float baseY, float height, Color color, string name, bool castsShadow)

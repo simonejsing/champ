@@ -6,9 +6,11 @@ reaches Unity as a local package.
 
 **Controls:** WASD or arrow keys.
 
-The hero starts just inside the south gate. Walk the courtyard, side chambers, and the north room
--- or head out the gate and down the path into the meadow around the keep. The camera eases along
-behind you and stops at the edge of the map.
+The hero starts just inside the south gate. The keep has a gate on every side, and from each one a
+lane runs out to a neutral objective near the map edge: the Forest (west), the Quarry (east), the
+Iron Mine (south) and the Gold Mine (north). The open ground between the lanes is the wilds. Labels
+pinned to the screen edge point the way to each objective, with the distance. The camera eases
+along behind you and stops at the edge of the map.
 
 ## Layout
 
@@ -16,6 +18,7 @@ behind you and stops at the edge of the map.
 | --- | --- |
 | `src/Champ.Sim` | Movement, AABB walls, ground surfaces, follow camera, generated hero pixels. No graphics types. |
 | `engines/Champ.Unity` | The Unity project: `CastleView` builds the keep at runtime from the sim. |
+| `tests/Champ.Sim.Tests` | xUnit tests for the sim (`dotnet test`); no Unity needed. |
 | `scripts/unity.ps1` | Builds the standalone player without a hard-coded editor path. |
 
 ## Running it

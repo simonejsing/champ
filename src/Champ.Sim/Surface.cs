@@ -10,6 +10,11 @@ namespace Champ.Sim
         Grass,
         Path,
         Stone,
+        // Objective clearings at the far end of each lane.
+        Forest,
+        Quarry,
+        IronMine,
+        GoldMine,
         Wall
     }
 
