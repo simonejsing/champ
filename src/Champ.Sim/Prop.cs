@@ -9,8 +9,8 @@ namespace Champ.Sim
     }
 
     /// <summary>
-    /// Scenery standing on the ground. Decoration only for now: props do not block anyone, so
-    /// they can never wall off a lane or trap the hero.
+    /// Scenery standing on the ground. Props are solid, like walls; the layout keeps them off the
+    /// lanes, out of each objective's centre and away from the keep, so none can wall off a route.
     /// </summary>
     public readonly struct Prop
     {

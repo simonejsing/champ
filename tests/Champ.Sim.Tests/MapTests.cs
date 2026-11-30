@@ -44,6 +44,24 @@ public class MapTests
     }
 
     [Fact]
+    public void Props_block_the_hero()
+    {
+        var world = new CastleWorld();
+        // A tree out in the wilds, approached from open ground beside it.
+        var tree = world.Props.First(p => p.Kind == PropKind.Tree && MathF.Abs(p.Box.CenterX) > 40f && MathF.Abs(p.Box.CenterY) > 40f);
+        var box = tree.Box;
+        var start = new Vec2(box.CenterX, box.Bottom - 3f);
+        var target = new Vec2(box.CenterX, box.Top + 3f);
+
+        world.PlaceHero(start);
+        for (var i = 0; i < 120; i++)
+            world.Tick(1f / 60f, target - world.Hero);
+
+        Assert.True(world.Hero.Y + CastleWorld.HeroHalf <= box.Bottom + 0.001f,
+            $"hero at y={world.Hero.Y:0.00} walked into the tree spanning y={box.Bottom:0.00}..{box.Top:0.00}");
+    }
+
+    [Fact]
     public void Four_lanes_lead_to_four_different_resources()
     {
         var world = new CastleWorld();

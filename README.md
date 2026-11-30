@@ -4,7 +4,7 @@ A 2D top-down champion walking a castle keep at night, rendered in Unity. The si
 apart from the view, in `Champ.Sim` -- a plain C# library that knows nothing about graphics and
 reaches Unity as a local package.
 
-**Controls:** WASD or arrow keys.
+**Controls:** WASD or arrow keys to move. **B** recalls the hero to the castle after a 2-second channel; moving cancels it. **Esc** quits (in the Editor it stops Play mode).
 
 The hero starts just inside the south gate. The keep has a gate on every side, and from each one a
 lane runs out to a neutral objective near the map edge: the Forest (west), the Quarry (east), the

@@ -71,9 +71,24 @@ namespace Champ.Sim
         const float KeepHalfW = 16f;
         const float KeepHalfH = 10f;
 
+        /// <summary>Where the hero starts, and where a recall lands: just inside the south gate.</summary>
+        public static readonly Vec2 Home = new Vec2(0f, -7.2f);
+
+        /// <summary>Seconds a recall channels before the hero is home. Moving cancels it.</summary>
+        public const float RecallTime = 2f;
+
+        /// <summary>
+        /// Seconds into a recall, or null when not recalling. The channel is what keeps recall from
+        /// being an instant escape: it has to be started somewhere safe enough to stand still.
+        /// </summary>
+        public float? Recall { get; private set; }
+
+        /// <summary>Starts recalling to <see cref="Home"/>. Pressing it again mid-channel does nothing.</summary>
+        public void StartRecall() => Recall ??= 0f;
+
         public CastleWorld()
         {
-            Hero = new Vec2(0f, -7.2f);
+            Hero = Home;
             Bounds = new Aabb(-MapHalf, -MapHalf, MapHalf * 2f, MapHalf * 2f);
             Objectives = BuildObjectives();
             Surfaces = BuildSurfaces(Bounds, Objectives);
@@ -82,8 +97,38 @@ namespace Champ.Sim
             Props = BuildProps(Objectives);
         }
 
+        /// <summary>
+        /// Puts the hero at <paramref name="position"/> without walking there -- respawning at the
+        /// keep, debug jumps and tests. No collision check: the caller picks open ground.
+        /// </summary>
+        public void PlaceHero(Vec2 position) => Hero = position;
+
         public void Tick(float dt, Vec2 input)
         {
+            if (Recall is float recall)
+            {
+                if (input.LengthSquared > 0f)
+                {
+                    // Walking off breaks the channel; the step below still happens.
+                    Recall = null;
+                }
+                else
+                {
+                    recall += dt;
+                    if (recall >= RecallTime)
+                    {
+                        Recall = null;
+                        Hero = Home;
+                    }
+                    else
+                    {
+                        Recall = recall;
+                    }
+
+                    return;
+                }
+            }
+
             var delta = input.Normalized() * (Speed * dt);
             // Clamp each candidate to the map before testing it, so running into the world
             // edge slides along it the same way running into a wall does.
@@ -148,6 +193,14 @@ namespace Champ.Sim
             for (var i = 0; i < Walls.Count; i++)
             {
                 if (box.Intersects(Walls[i]))
+                    return true;
+            }
+
+            // Props are solid too. A plain scan is cheap at a few hundred boxes; a spatial grid
+            // can replace it once monsters and minions start asking the same question.
+            for (var i = 0; i < Props.Count; i++)
+            {
+                if (box.Intersects(Props[i].Box))
                     return true;
             }
 

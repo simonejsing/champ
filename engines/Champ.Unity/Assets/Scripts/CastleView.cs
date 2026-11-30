@@ -18,7 +18,9 @@ namespace Champ.Unity
         const float WallHeight = 2.2f;
         const float FloorHeight = 0.15f;
         const float CameraHeight = 30f;
-        const float SurfaceStep = 0.02f;
+        // Lift between successive ground patches. Kept tiny: there are ten patches now, and the
+        // whole stack is height a prop or the hero's light would otherwise have to account for.
+        const float SurfaceStep = 0.005f;
         const float TorchHeight = 1.6f;
         // Tints the torch lights, the hero's own light and the ambient floor, so unlit ground
         // reads as the same firelight everything else is bathed in, only fainter.
@@ -51,6 +53,8 @@ namespace Champ.Unity
         Material[] _groundMaterials;
         Sprite _flameSprite;
         GUIStyle _labelStyle;
+        GUIStyle _hintStyle;
+        readonly System.Collections.Generic.List<Rect> _placedLabels = new System.Collections.Generic.List<Rect>();
 
         void Start()
         {
@@ -143,8 +147,18 @@ namespace Champ.Unity
             if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) x += 1f;
             if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) y -= 1f;
             if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) y += 1f;
+            if (Input.GetKeyDown(KeyCode.B))
+                _world.StartRecall();
+            if (Input.GetKeyDown(KeyCode.Escape))
+                Quit();
 
+            var before = _world.Hero;
             _world.Tick(Time.deltaTime, new Vec2(x, y));
+
+            // A jump no step could make -- a recall landing -- cuts the camera straight to the
+            // hero instead of easing it across half the map.
+            if ((_world.Hero - before).Length > CastleWorld.Speed)
+                _follow = new CameraFollow(_world.Bounds, _world.Hero);
             // Sim stays 2D (X, Y); the view maps sim Y onto world Z, sim X onto world X,
             // and reserves world Y for height so a top-down camera can see 3D depth/shadows.
             _hero.position = new Vector3(_world.Hero.X, FloorHeight + 0.01f, _world.Hero.Y);
@@ -155,6 +169,17 @@ namespace Champ.Unity
             _follow.Update(_world.Hero, viewHeight * _camera.aspect, viewHeight, Time.deltaTime);
             _camera.transform.position =
                 new Vector3(_follow.Center.X, CameraHeight, _follow.Center.Y);
+        }
+
+        // Application.Quit is ignored inside the Editor, so there it stops Play mode instead --
+        // Escape then behaves the same whether testing in the Editor or the built player.
+        static void Quit()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
         }
 
         void EnsureCamera()
@@ -252,8 +277,11 @@ namespace Champ.Unity
             }
         }
 
-        // Scenery stand-ins until the art pass: plain tinted blocks, tall enough to throw shadows
-        // in the hero's light.
+        // Scenery stand-ins until the art pass: plain tinted blocks. The camera looks straight down,
+        // so height shows only as shadow, and every prop stays well under HeroLightHeight: a shadow
+        // runs h * d / (lightHeight - h) beyond a prop d away, so anything at or above the light
+        // throws one clean off the screen, and even 0.7 left slabs of shadow across the wilds. At 0.3
+        // a tree 8 units away casts under 3, one beside him barely more than its own width.
         void CreateProp(Prop prop, string name)
         {
             Color color;
@@ -261,24 +289,27 @@ namespace Champ.Unity
             switch (prop.Kind)
             {
                 case PropKind.Tree:
-                    color = new Color(0.16f, 0.3f, 0.14f);
-                    height = 2.6f;
+                    color = new Color(0.22f, 0.4f, 0.18f);
+                    height = 0.3f;
                     break;
                 case PropKind.Rock:
                     color = new Color(0.46f, 0.45f, 0.43f);
-                    height = 0.9f;
+                    height = 0.22f;
                     break;
                 case PropKind.IronOre:
                     color = new Color(0.45f, 0.24f, 0.18f);
-                    height = 0.8f;
+                    height = 0.16f;
                     break;
                 default:
                     color = new Color(0.95f, 0.75f, 0.25f);
-                    height = 0.7f;
+                    height = 0.14f;
                     break;
             }
 
-            CreateBlock(prop.Box, FloorHeight, height, color, name, castsShadow: true);
+            // Stand on the lowest ground patch, the grass, so height means height above the ground
+            // around the prop; anything poking through a higher patch does so by under 0.05.
+            var ground = FloorHeight - (_world.Surfaces.Count - 1) * SurfaceStep;
+            CreateBlock(prop.Box, ground, height, color, name, castsShadow: true);
         }
 
         // Objective names, drawn over the world. One on screen sits above its clearing; one off
@@ -295,6 +326,7 @@ namespace Champ.Unity
                 fontSize = Mathf.Max(14, Screen.height / 40),
             };
             const float margin = 60f;
+            _placedLabels.Clear();
             for (var i = 0; i < _world.Objectives.Count; i++)
             {
                 var o = _world.Objectives[i];
@@ -318,12 +350,55 @@ namespace Champ.Unity
                 }
 
                 var rect = new Rect(gx - 100f, gy - 30f, 200f, 60f);
+                // Two objectives pinned into the same corner would print on top of each other;
+                // step later ones towards the middle of the screen until they sit clear.
+                var step = gy < Screen.height * 0.5f ? 44f : -44f;
+                for (var tries = 0; tries < 4 && Overlaps(rect); tries++)
+                    rect.y += step;
+                _placedLabels.Add(rect);
                 // A one-pixel drop shadow keeps the text readable over bright torchlight.
                 _labelStyle.normal.textColor = Color.black;
                 GUI.Label(new Rect(rect.x + 1f, rect.y + 1f, rect.width, rect.height), text, _labelStyle);
                 _labelStyle.normal.textColor = new Color(1f, 0.9f, 0.6f);
                 GUI.Label(rect, text, _labelStyle);
             }
+
+            // Recall channel: a bar filling just below the hero.
+            if (_world.Recall is float recall)
+            {
+                var hp = _camera.WorldToScreenPoint(new Vector3(_world.Hero.X, FloorHeight, _world.Hero.Y));
+                var w = Mathf.Max(60f, Screen.height / 12f);
+                var h = Mathf.Max(6f, Screen.height / 120f);
+                var bar = new Rect(hp.x - w * 0.5f, Screen.height - hp.y + Screen.height / 30f, w, h);
+                GUI.DrawTexture(bar, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, Color.black, 0f, 0f);
+                var fill = new Rect(bar.x + 1f, bar.y + 1f, (bar.width - 2f) * (recall / CastleWorld.RecallTime), bar.height - 2f);
+                GUI.DrawTexture(fill, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, new Color(0.45f, 0.75f, 1f), 0f, 0f);
+                _labelStyle.normal.textColor = new Color(0.75f, 0.9f, 1f);
+                GUI.Label(new Rect(bar.x - 50f, bar.yMax, bar.width + 100f, 30f), "Recalling", _labelStyle);
+            }
+
+            // Controls, bottom-left.
+            _hintStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.LowerLeft,
+                fontSize = Mathf.Max(12, Screen.height / 55),
+                normal = { textColor = new Color(1f, 0.9f, 0.7f, 0.75f) },
+            };
+            GUI.Label(new Rect(12f, Screen.height - 40f, 600f, 30f), "WASD move    B recall to castle    Esc quit", _hintStyle);
+        }
+
+        bool Overlaps(Rect rect)
+        {
+            // Labels are centred text, so compare a narrower box than the full 200px rect.
+            var r = new Rect(rect.x + 40f, rect.y + 8f, rect.width - 80f, rect.height - 16f);
+            for (var i = 0; i < _placedLabels.Count; i++)
+            {
+                var o = _placedLabels[i];
+                if (r.Overlaps(new Rect(o.x + 40f, o.y + 8f, o.width - 80f, o.height - 16f)))
+                    return true;
+            }
+
+            return false;
         }
 
         GameObject CreateBlock(Aabb box, float baseY, float height, Color color, string name, bool castsShadow)
