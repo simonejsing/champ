@@ -4,7 +4,7 @@ A 2D top-down champion walking a castle keep at night, rendered in Unity. The si
 apart from the view, in `Champ.Sim` -- a plain C# library that knows nothing about graphics and
 reaches Unity as a local package.
 
-**Controls:** WASD or arrow keys to move. **Space** attacks everything within a short radius (hold to keep swinging). Hold **E** inside an objective clearing to gather its resource. **B** recalls the hero to the castle after a 2-second channel; moving cancels it. **Esc** quits (in the Editor it stops Play mode). Debug: **F1** adds 100 of every resource, **F2** toggles invulnerability, **F4** cycles game speed 1x/2x/4x.
+**Controls:** WASD or arrow keys to move. **Space** attacks everything within a short radius (hold to keep swinging). Hold **E** inside an objective clearing to gather its resource. **B** recalls the hero to the castle after a 2-second channel; moving cancels it. **Esc** quits (in the Editor it stops Play mode). Debug: **F1** adds 100 of every resource, **F2** toggles invulnerability, **F4** speeds the game up (2x, 4x, 8x, 16x, then back to 1x) and **F3** returns to normal speed.
 
 The plan for the rest of the game, and where it stands, is in [PLAN.md](PLAN.md).
 

@@ -2,7 +2,11 @@ namespace Champ.Sim
 {
     public enum MonsterKind
     {
-        Gloomwolf
+        /// <summary>Tier 1: fast, weak, hunts in packs.</summary>
+        Gloomwolf,
+
+        /// <summary>Tier 2: slow and tough, and charges from a distance.</summary>
+        Bristleboar
     }
 
     /// <summary>The fixed numbers behind one kind of monster. See <see cref="Balance.For"/>.</summary>
@@ -31,9 +35,32 @@ namespace Champ.Sim
         /// <summary>Half the side of its square collision body.</summary>
         public float Half { get; }
 
+        /// <summary>Damage a charge does if it connects. Zero for monsters that never charge.</summary>
+        public float ChargeDamage { get; }
+
+        public float ChargeSpeed { get; }
+
+        /// <summary>How far a charge runs before it gives out.</summary>
+        public float ChargeDistance { get; }
+
+        /// <summary>Seconds it stands still, aimed, before it goes: the hero's cue to sidestep.</summary>
+        public float ChargeWindUp { get; }
+
+        /// <summary>Seconds after a charge before it can charge again.</summary>
+        public float ChargeCooldown { get; }
+
+        public bool Charges => ChargeDamage > 0f;
+
         public MonsterStats(string name, float maxHealth, float damage, float attackInterval, float attackRange,
-            float speed, float aggroRadius, float leashRadius, float half)
+            float speed, float aggroRadius, float leashRadius, float half,
+            float chargeDamage = 0f, float chargeSpeed = 0f, float chargeDistance = 0f,
+            float chargeWindUp = 0f, float chargeCooldown = 0f)
         {
+            ChargeDamage = chargeDamage;
+            ChargeSpeed = chargeSpeed;
+            ChargeDistance = chargeDistance;
+            ChargeWindUp = chargeWindUp;
+            ChargeCooldown = chargeCooldown;
             Name = name;
             MaxHealth = maxHealth;
             Damage = damage;
@@ -61,6 +88,21 @@ namespace Champ.Sim
         Return
     }
 
+    public enum ChargePhase
+    {
+        /// <summary>Not charging: chasing and biting as usual.</summary>
+        None,
+
+        /// <summary>Planted and aimed along <see cref="Monster.ChargeDirection"/>, about to go.</summary>
+        WindUp,
+
+        /// <summary>Running flat out along <see cref="Monster.ChargeDirection"/>.</summary>
+        Dashing,
+
+        /// <summary>Spent after a charge, standing still for a moment: the hero's opening.</summary>
+        Recover
+    }
+
     public sealed class Monster
     {
         public MonsterKind Kind { get; }
@@ -76,6 +118,20 @@ namespace Champ.Sim
 
         /// <summary>Seconds until it can bite again.</summary>
         internal float AttackCooldown { get; set; }
+
+        public ChargePhase Charge { get; internal set; }
+
+        /// <summary>Unit direction of the current charge, fixed when it winds up.</summary>
+        public Vec2 ChargeDirection { get; internal set; }
+
+        /// <summary>Seconds left in the current charge phase.</summary>
+        internal float ChargeTimer { get; set; }
+
+        /// <summary>Seconds until it may charge again.</summary>
+        internal float ChargeCooldown { get; set; }
+
+        /// <summary>Whether the current charge has already struck the hero; one hit per charge.</summary>
+        internal bool ChargeLanded { get; set; }
 
         /// <summary>Seconds since it last took damage; large when it never has. For hit flashes.</summary>
         public float SinceHurt { get; internal set; } = float.MaxValue;

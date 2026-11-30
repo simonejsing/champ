@@ -54,6 +54,15 @@ namespace Champ.Unity
         Sprite _flameSprite;
         GUIStyle _labelStyle;
         GUIStyle _hintStyle;
+
+        // Debug speed-up: F4 doubles up to this, F3 drops back to 1x.
+        const float MaxSpeed = 16f;
+
+        // Longest single sim step, in game seconds; longer frames are cut into steps of this.
+        const float MaxStep = 1f / 60f;
+
+        // Every blow that landed across this frame's steps, for damage numbers.
+        readonly System.Collections.Generic.List<Hit> _frameHits = new System.Collections.Generic.List<Hit>();
         GUIStyle _hudStyle;
         readonly System.Collections.Generic.List<Rect> _placedLabels = new System.Collections.Generic.List<Rect>();
 
@@ -113,10 +122,21 @@ namespace Champ.Unity
         const float SwingRingTime = 0.18f;
         static readonly Color HitTint = new Color(1f, 0.35f, 0.35f);
 
+        // A charger winding up glows towards this; one spent after its run greys out.
+        static readonly Color WindUpTint = new Color(1f, 0.6f, 0.25f);
+        static readonly Color SpentTint = new Color(0.6f, 0.6f, 0.65f);
+
+        // Monsters on a lane not yet open: warded, and shown cold blue so it reads before a blow
+        // glances off them. Locked objectives' labels and prompts share the colour.
+        static readonly Color WardTint = new Color(0.55f, 0.7f, 1f);
+
         sealed class MonsterView
         {
             public SpriteRenderer Renderer;
             public Vector3 Last;
+
+            // The strip a charger shows along its line while it winds up. Null for non-chargers.
+            public SpriteRenderer Telegraph;
         }
 
         readonly System.Collections.Generic.Dictionary<Monster, MonsterView> _monsterViews =
@@ -124,7 +144,8 @@ namespace Champ.Unity
 
         SpriteRenderer _heroRenderer;
         SpriteRenderer _swingRing;
-        Sprite _wolfSprite;
+        readonly System.Collections.Generic.Dictionary<MonsterKind, Sprite> _monsterSprites =
+            new System.Collections.Generic.Dictionary<MonsterKind, Sprite>();
 
         // Brings the drawn monsters, hit flashes, the swing ring and damage numbers in line with
         // the sim after a tick.
@@ -138,11 +159,17 @@ namespace Champ.Unity
                     var m = camp.Monsters[i];
                     if (!_monsterViews.TryGetValue(m, out var view))
                     {
-                        view = new MonsterView { Renderer = CreateMonster(m) };
+                        view = new MonsterView
+                        {
+                            Renderer = CreateMonster(m),
+                            Telegraph = m.Stats.Charges ? CreateTelegraph() : null,
+                        };
                         _monsterViews.Add(m, view);
                     }
 
                     var go = view.Renderer.gameObject;
+                    if (view.Telegraph != null)
+                        ShowTelegraph(view.Telegraph, m);
                     if (!m.Alive)
                     {
                         if (go.activeSelf)
@@ -154,13 +181,19 @@ namespace Champ.Unity
                         go.SetActive(true);
                     // Just under the hero, so he draws on top where they overlap.
                     var at = new Vector3(m.Position.X, FloorHeight + 0.005f, m.Position.Y);
-                    // Face the way it is moving; keep facing while standing.
-                    var dx = at.x - view.Last.x;
+                    // Face the way it is moving (or, winding up, the way it is about to); keep
+                    // facing while standing.
+                    var dx = m.Charge == ChargePhase.WindUp ? m.ChargeDirection.X : at.x - view.Last.x;
                     if (Mathf.Abs(dx) > 0.001f)
                         view.Renderer.flipX = dx < 0f;
                     view.Last = at;
                     go.transform.position = at;
-                    view.Renderer.color = m.SinceHurt < HitFlashTime ? HitTint : Color.white;
+                    view.Renderer.color =
+                        !_world.LaneOpen(camp.Objective) ? WardTint :
+                        m.SinceHurt < HitFlashTime ? HitTint :
+                        m.Charge == ChargePhase.WindUp ? Color.Lerp(Color.white, WindUpTint, 0.5f + 0.5f * Mathf.Sin(Time.time * 30f)) :
+                        m.Charge == ChargePhase.Recover ? SpentTint :
+                        Color.white;
                 }
             }
 
@@ -180,31 +213,71 @@ namespace Champ.Unity
             }
 
             // Damage numbers: white on monsters, red on the hero.
-            for (var i = 0; i < _world.Hits.Count; i++)
+            for (var i = 0; i < _frameHits.Count; i++)
             {
-                var hit = _world.Hits[i];
+                var hit = _frameHits[i];
                 // A little sideways scatter, so blows landing together do not print on one spot.
                 var jitter = UnityEngine.Random.Range(-0.5f, 0.5f);
                 AddFloating(new Vector3(hit.At.X + jitter, FloorHeight, hit.At.Y),
-                    Mathf.RoundToInt(hit.Amount).ToString(),
-                    hit.OnHero ? new Color(1f, 0.4f, 0.35f) : Color.white);
+                    hit.Warded ? "Immune" : Mathf.RoundToInt(hit.Amount).ToString(),
+                    hit.Warded ? WardTint : hit.OnHero ? new Color(1f, 0.4f, 0.35f) : Color.white);
             }
         }
 
         SpriteRenderer CreateMonster(Monster m)
         {
-            _wolfSprite ??= PixelSprite(WolfPixels.CreateArgb(), WolfPixels.Width, WolfPixels.Height,
+            if (!_monsterSprites.TryGetValue(m.Kind, out var sprite))
+            {
                 // The sprite reads a little larger than the body it collides with.
-                m.Stats.Half * 2f * 1.6f);
+                var size = m.Stats.Half * 2f * 1.6f;
+                sprite = m.Kind == MonsterKind.Bristleboar
+                    ? PixelSprite(BoarPixels.CreateArgb(), BoarPixels.Width, BoarPixels.Height, size)
+                    : PixelSprite(WolfPixels.CreateArgb(), WolfPixels.Width, WolfPixels.Height, size);
+                _monsterSprites.Add(m.Kind, sprite);
+            }
+
             var go = new GameObject(m.Stats.Name);
             go.transform.SetParent(transform, false);
             go.transform.rotation = Quaternion.Euler(90f, 0f, 0f); // lie flat, facing the camera
             var renderer = go.AddComponent<SpriteRenderer>();
-            renderer.sprite = _wolfSprite;
+            renderer.sprite = sprite;
             // Unlit like the hero, so its eyes show in the dark.
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             return renderer;
+        }
+
+        SpriteRenderer CreateTelegraph()
+        {
+            var go = new GameObject("Charge telegraph");
+            go.transform.SetParent(transform, false);
+            var renderer = go.AddComponent<SpriteRenderer>();
+            renderer.sprite = FlameSprite(); // the shared white unit square
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.enabled = false;
+            return renderer;
+        }
+
+        // While a charger winds up: a translucent red strip along its line, its full run long and
+        // its body wide, so the hero can see exactly where not to stand. It firms up as the
+        // wind-up runs out.
+        void ShowTelegraph(SpriteRenderer strip, Monster m)
+        {
+            strip.enabled = m.Alive && m.Charge == ChargePhase.WindUp;
+            if (!strip.enabled)
+                return;
+            var s = m.Stats;
+            var dir = m.ChargeDirection;
+            var length = s.ChargeDistance;
+            var mid = m.Position + dir * (length * 0.5f);
+            strip.transform.position = new Vector3(mid.X, FloorHeight + 0.015f, mid.Y);
+            // Flat on the ground, then turned to the charge line. Unity's yaw runs clockwise seen
+            // from above, the sim's angles anticlockwise.
+            var yaw = -Mathf.Atan2(dir.Y, dir.X) * Mathf.Rad2Deg;
+            strip.transform.rotation = Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(90f, 0f, 0f);
+            strip.transform.localScale = new Vector3(length, s.Half * 2f, 1f);
+            strip.color = new Color(1f, 0.2f, 0.15f, Mathf.Lerp(0.2f, 0.45f, Mathf.PingPong(Time.time * 4f, 1f)));
         }
 
         Sprite PixelSprite(uint[] argb, int width, int height, float worldSize) =>
@@ -296,18 +369,32 @@ namespace Champ.Unity
             if (Input.GetKeyDown(KeyCode.F2))
                 _world.Invulnerable = !_world.Invulnerable;
             if (Input.GetKeyDown(KeyCode.F4))
-                // 1x, 2x, 4x, back to 1x. Time.timeScale scales deltaTime, so the sim, the camera
-                // and every timer here speed up together.
-                Time.timeScale = Time.timeScale >= 4f ? 1f : Time.timeScale * 2f;
+                // 1x, 2x, 4x, 8x, 16x, back to 1x. Time.timeScale scales deltaTime, so the sim, the
+                // camera and every timer here speed up together.
+                Time.timeScale = Time.timeScale >= MaxSpeed ? 1f : Time.timeScale * 2f;
+            if (Input.GetKeyDown(KeyCode.F3))
+                Time.timeScale = 1f;
 
             var before = _world.Hero;
-            _world.Tick(Time.deltaTime, new Vec2(x, y), Input.GetKey(KeyCode.E), Input.GetKey(KeyCode.Space));
+            var move = new Vec2(x, y);
+            var gather = Input.GetKey(KeyCode.E);
+            var attack = Input.GetKey(KeyCode.Space);
+            // The frame's time in steps of at most MaxStep, so a sped-up frame plays the same as
+            // many ordinary ones: one 16x frame is a quarter second of game, in which a charging
+            // boar would otherwise cover 5 m in one leap -- through the hero, or a wall.
+            _frameHits.Clear();
+            for (var left = Time.deltaTime; left > 0f; left -= MaxStep)
+            {
+                _world.Tick(Mathf.Min(left, MaxStep), move, gather, attack);
+                _frameHits.AddRange(_world.Hits);
+            }
+
             NoteGathered();
             ShowCombat();
 
-            // A jump no step could make -- a recall landing -- cuts the camera straight to the
-            // hero instead of easing it across half the map.
-            if ((_world.Hero - before).Length > CastleWorld.Speed)
+            // A jump no run could make -- a recall or respawn landing -- cuts the camera straight
+            // to the hero instead of easing it across half the map.
+            if ((_world.Hero - before).Length > CastleWorld.Speed * Time.deltaTime + 5f)
                 _follow = new CameraFollow(_world.Bounds, _world.Hero);
             // Sim stays 2D (X, Y); the view maps sim Y onto world Z, sim X onto world X,
             // and reserves world Y for height so a top-down camera can see 3D depth/shadows.
@@ -540,9 +627,11 @@ namespace Champ.Unity
                 var gx = sp.x;
                 var gy = Screen.height - sp.y;
                 var onScreen = gx >= 0f && gx <= Screen.width && gy >= 0f && gy <= Screen.height;
-                // A lane with a camp still standing is marked, in a warning colour, until it is cleared.
+                // A lane not yet open is marked locked, in the ward's blue; an open one with a camp
+                // still standing is marked guarded, in a warning colour, until it is cleared.
+                var locked = !_world.LaneOpen(i);
                 var guarded = _world.GuardingCamp(i) != null;
-                var name = guarded ? o.Name + " (guarded)" : o.Name;
+                var name = locked ? o.Name + " (locked)" : guarded ? o.Name + " (guarded)" : o.Name;
                 string text;
                 if (onScreen)
                 {
@@ -571,7 +660,7 @@ namespace Champ.Unity
                 // A one-pixel drop shadow keeps the text readable over bright torchlight.
                 _labelStyle.normal.textColor = Color.black;
                 GUI.Label(new Rect(rect.x + 1f, rect.y + 1f, rect.width, rect.height), text, _labelStyle);
-                _labelStyle.normal.textColor = guarded ? GuardedColor : new Color(1f, 0.9f, 0.6f);
+                _labelStyle.normal.textColor = locked ? WardTint : guarded ? GuardedColor : new Color(1f, 0.9f, 0.6f);
                 GUI.Label(rect, text, _labelStyle);
             }
 
@@ -590,9 +679,11 @@ namespace Champ.Unity
             {
                 // Standing in a clearing but not gathering: say how, or what is in the way.
                 var kind = _world.Objectives[inClearing].Resource;
-                var guard = _world.GuardingCamp(inClearing);
-                if (guard != null)
-                    DrawHeroText("Defeat the " + guard.Name + " to gather " + kind, GuardedColor);
+                if (!_world.LaneOpen(inClearing))
+                    // Lanes open in order, so the one before this is the one to go and clear.
+                    DrawHeroText("Locked: clear the " + _world.Objectives[inClearing - 1].Name + " lane first", WardTint);
+                else if (_world.GuardingCamp(inClearing) != null)
+                    DrawHeroText("Defeat the " + GuardNames(inClearing) + " to gather " + kind, GuardedColor);
                 else
                     DrawHeroText("Hold E to gather " + kind, new Color(1f, 0.9f, 0.6f));
             }
@@ -611,7 +702,27 @@ namespace Champ.Unity
                 normal = { textColor = new Color(1f, 0.9f, 0.7f, 0.75f) },
             };
             GUI.Label(new Rect(12f, Screen.height - 40f, 900f, 30f),
-                "WASD move    Space attack    E gather    B recall to castle    Esc quit        debug: F1 +100 all    F2 invulnerable    F4 speed", _hintStyle);
+                "WASD move    Space attack    E gather    B recall to castle    Esc quit        debug: F1 +100 all    F2 invulnerable    F3 normal speed    F4 faster", _hintStyle);
+        }
+
+        // Every camp still standing on an objective's lane, nearest the objective first -- the one
+        // in the hero's face when he stands there -- joined as "A and B".
+        string GuardNames(int objective)
+        {
+            var at = _world.Objectives[objective].Center;
+            var standing = new System.Collections.Generic.List<Camp>();
+            for (var i = 0; i < _world.Camps.Count; i++)
+            {
+                var camp = _world.Camps[i];
+                if (camp.Objective == objective && !camp.Cleared)
+                    standing.Add(camp);
+            }
+
+            standing.Sort((a, b) => (a.Center - at).Length.CompareTo((b.Center - at).Length));
+            var names = new string[standing.Count];
+            for (var i = 0; i < names.Length; i++)
+                names[i] = standing[i].Name;
+            return string.Join(" and the ", names);
         }
 
         // Objectives still guarded by a camp on their lane.
@@ -730,7 +841,8 @@ namespace Champ.Unity
         void DrawHeroText(string text, Color color)
         {
             var bar = HeroBarRect();
-            ShadowedLabel(new Rect(bar.x - 150f, bar.y - 4f, bar.width + 300f, 30f), text, color);
+            // Wide enough for the longest prompt ("Defeat the ... and the ... to gather ...") on one line.
+            ShadowedLabel(new Rect(bar.center.x - 450f, bar.y - 4f, 900f, 30f), text, color);
         }
 
         void DrawFloatingText()

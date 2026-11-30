@@ -10,7 +10,7 @@ public class CombatTests
     static (CastleWorld world, Camp den) AtDen(float distance)
     {
         var world = new CastleWorld();
-        var den = world.Camps.Single();
+        var den = world.Camps.Single(c => c.Name == "West Wolf Den");
         // East of the den, on the lane, looking back at it.
         world.PlaceHero(den.Center + new Vec2(distance, 0f));
         return (world, den);

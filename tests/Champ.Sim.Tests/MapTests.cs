@@ -28,7 +28,8 @@ public class MapTests
     [InlineData("Gold Mine")]
     public void Every_objective_is_reachable_from_the_start(string name)
     {
-        var world = new CastleWorld();
+        // A layout test, not a fight: the camps along the way would otherwise kill him.
+        var world = new CastleWorld { Invulnerable = true };
         var c = world.Objectives.Single(o => o.Name == name).Center;
         if (MathF.Abs(c.X) > MathF.Abs(c.Y))
         {

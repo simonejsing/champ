@@ -1,3 +1,5 @@
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 
@@ -12,11 +14,18 @@ namespace Champ.Sim
         /// <summary>True when the hero took it; false when a monster did.</summary>
         public bool OnHero { get; }
 
-        public Hit(Vec2 at, float amount, bool onHero)
+        /// <summary>
+        /// True when it struck a monster on a lane not yet open (see
+        /// <see cref="CastleWorld.LaneOpen"/>), which shrugs it off: <see cref="Amount"/> is zero.
+        /// </summary>
+        public bool Warded { get; }
+
+        public Hit(Vec2 at, float amount, bool onHero, bool warded = false)
         {
             At = at;
             Amount = amount;
             OnHero = onHero;
+            Warded = warded;
         }
     }
 
@@ -91,6 +100,40 @@ namespace Champ.Sim
 
             for (var c = 0; c < Camps.Count; c++)
                 TickCamp(Camps[c], dt);
+            OpenLanes();
+        }
+
+        // Lanes open in order, Forest first. Index i is the lane to Objectives[i].
+        bool[] _lanesOpen = Array.Empty<bool>();
+
+        /// <summary>
+        /// Whether the lane to objective <paramref name="objective"/> is open. The Forest's is from
+        /// the start; each one after opens for good once every camp on the lane before it has been
+        /// cleared. Monsters on a lane still closed are warded: the hero's blows do them no harm,
+        /// so the lanes have to be taken in order -- the wilds around them are open ground, so a
+        /// barred gate alone could simply be walked round.
+        /// </summary>
+        public bool LaneOpen(int objective) => _lanesOpen[objective];
+
+        void OpenLanes()
+        {
+            for (var i = 1; i < _lanesOpen.Length; i++)
+            {
+                // Latched: a lane, once open, stays open whatever later happens to the one before.
+                if (!_lanesOpen[i] && _lanesOpen[i - 1] && LaneCleared(i - 1))
+                    _lanesOpen[i] = true;
+            }
+        }
+
+        bool LaneCleared(int objective)
+        {
+            for (var c = 0; c < Camps.Count; c++)
+            {
+                if (Camps[c].Objective == objective && !Camps[c].Cleared)
+                    return false;
+            }
+
+            return true;
         }
 
         static bool InKeep(Vec2 p) =>
@@ -112,9 +155,18 @@ namespace Champ.Sim
                     if ((monster.Position - Hero).Length > Balance.HeroAttackRadius + monster.Stats.Half)
                         continue;
 
-                    monster.Health -= Balance.HeroAttackDamage;
-                    monster.SinceHurt = 0f;
-                    _hits.Add(new Hit(monster.Position, Balance.HeroAttackDamage, onHero: false));
+                    if (!LaneOpen(camp.Objective))
+                    {
+                        // Warded: the blow glances off, but it still notices who struck it.
+                        _hits.Add(new Hit(monster.Position, 0f, onHero: false, warded: true));
+                    }
+                    else
+                    {
+                        monster.Health -= Balance.HeroAttackDamage;
+                        monster.SinceHurt = 0f;
+                        _hits.Add(new Hit(monster.Position, Balance.HeroAttackDamage, onHero: false));
+                    }
+
                     // Struck from out of its sight still sets the whole camp on him.
                     if (monster.Alive && monster.State == MonsterState.Idle)
                         Alert(camp);
@@ -141,6 +193,7 @@ namespace Champ.Sim
                     continue;
                 m.SinceHurt += dt;
                 m.AttackCooldown -= dt;
+                m.ChargeCooldown -= dt;
                 var s = m.Stats;
 
                 switch (m.State)
@@ -151,6 +204,13 @@ namespace Champ.Sim
                         break;
 
                     case MonsterState.Chase:
+                        // A charge under way runs to its end, leash or not: it is committed.
+                        if (m.Charge != ChargePhase.None)
+                        {
+                            TickCharge(m, dt);
+                            break;
+                        }
+
                         if (HeroDead || (m.Position - camp.Center).Length > s.LeashRadius)
                         {
                             m.State = MonsterState.Return;
@@ -158,6 +218,20 @@ namespace Champ.Sim
                         }
 
                         var toHero = Hero - m.Position;
+                        if (s.Charges && m.ChargeCooldown <= 0f)
+                        {
+                            // Far enough to be worth it, close enough to reach: plant and aim.
+                            var reach = toHero.Length;
+                            if (reach >= ChargeMinDistance && reach <= s.ChargeDistance * 0.85f)
+                            {
+                                m.Charge = ChargePhase.WindUp;
+                                m.ChargeTimer = s.ChargeWindUp;
+                                m.ChargeDirection = toHero.Normalized();
+                                m.ChargeLanded = false;
+                                break;
+                            }
+                        }
+
                         var gap = toHero.Length - s.Half - HeroHalf;
                         if (gap > s.AttackRange)
                         {
@@ -174,6 +248,7 @@ namespace Champ.Sim
                         break;
 
                     case MonsterState.Return:
+                        m.Charge = ChargePhase.None;
                         var toPost = m.Post - m.Position;
                         var left = toPost.Length;
                         if (left <= s.Speed * dt)
@@ -192,6 +267,63 @@ namespace Champ.Sim
             }
 
             Separate(camp);
+        }
+
+        /// <summary>Closer than this, a charger just bites: no room to build up speed.</summary>
+        const float ChargeMinDistance = 3f;
+
+        /// <summary>Seconds a charger stands spent after its run.</summary>
+        const float ChargeRecoverTime = 0.8f;
+
+        // Wind-up, run, recover. The line is fixed at wind-up, so the hero can step off it; the run
+        // stops early if it strikes him or runs into something solid.
+        void TickCharge(Monster m, float dt)
+        {
+            var s = m.Stats;
+            m.ChargeTimer -= dt;
+            switch (m.Charge)
+            {
+                case ChargePhase.WindUp:
+                    if (m.ChargeTimer <= 0f)
+                    {
+                        m.Charge = ChargePhase.Dashing;
+                        m.ChargeTimer = s.ChargeDistance / s.ChargeSpeed;
+                    }
+
+                    break;
+
+                case ChargePhase.Dashing:
+                    var from = m.Position;
+                    var stride = s.ChargeSpeed * dt;
+                    m.Position = Move(from, m.ChargeDirection * stride, s.Half);
+                    var gap = (Hero - m.Position).Length - s.Half - HeroHalf;
+                    if (!m.ChargeLanded && !HeroDead && gap <= 0.15f)
+                    {
+                        m.ChargeLanded = true;
+                        HurtHero(s.ChargeDamage);
+                        m.ChargeTimer = 0f;
+                    }
+
+                    // Stopped dead by a wall or a tree: the run is over.
+                    if ((m.Position - from).Length < stride * 0.5f)
+                        m.ChargeTimer = 0f;
+                    if (m.ChargeTimer <= 0f)
+                    {
+                        m.Charge = ChargePhase.Recover;
+                        m.ChargeTimer = ChargeRecoverTime;
+                    }
+
+                    break;
+
+                case ChargePhase.Recover:
+                    if (m.ChargeTimer <= 0f)
+                    {
+                        m.Charge = ChargePhase.None;
+                        m.ChargeCooldown = s.ChargeCooldown;
+                    }
+
+                    break;
+            }
         }
 
         void HurtHero(float amount)
@@ -235,9 +367,6 @@ namespace Champ.Sim
             }
         }
 
-        // Indices into Objectives, in the order BuildObjectives lists them.
-        const int ForestObjective = 0;
-
         /// <summary>
         /// The first camp still standing on the lane to objective <paramref name="objective"/>, or
         /// null once they are all defeated -- which is when the objective opens for gathering.
@@ -253,14 +382,22 @@ namespace Champ.Sim
             return null;
         }
 
-        static List<Camp> BuildCamps()
+        // Two camps per lane: a wolf den astride the lane halfway out, then a camp sitting on the
+        // objective itself, in the open middle of the clearing that BuildProps leaves clear.
+        // Who stands in each comes from Balance, so lanes are tuned there.
+        static List<Camp> BuildCamps(IReadOnlyList<Objective> objectives)
         {
-            // Step 3 has a single camp: three wolves astride the west lane, halfway to the Forest.
-            return new List<Camp>
+            string[] sides = { "West", "East", "South", "North" };
+            var camps = new List<Camp>();
+            for (var i = 0; i < objectives.Count; i++)
             {
-                new Camp("Wolf Den", new Vec2(-60f, 0f), ForestObjective, MonsterKind.Gloomwolf,
-                    new[] { new Vec2(0f, 1.5f), new Vec2(-1.3f, -0.8f), new Vec2(1.3f, -0.8f) }),
-            };
+                var o = objectives[i];
+                var dir = o.Center.Normalized();
+                camps.Add(new Camp(sides[i] + " Wolf Den", dir * Balance.HalfwayCampDistance, i, Balance.HalfwayCamps[i]));
+                camps.Add(new Camp(o.Name + " Guard", o.Center, i, Balance.ObjectiveCamps[i]));
+            }
+
+            return camps;
         }
     }
 }

@@ -39,9 +39,51 @@ namespace Champ.Sim
 
         // ---- Monsters ----
 
+        /// <summary>
+        /// Who guards each lane, by objective (Forest, Quarry, Iron Mine, Gold Mine): the wolf den
+        /// halfway out. <see cref="ObjectiveCamps"/> is the camp on the objective itself. Lanes
+        /// harden in that order, the Forest being the obvious first target.
+        /// </summary>
+        public static readonly MonsterKind[][] HalfwayCamps =
+        {
+            new[] { MonsterKind.Gloomwolf, MonsterKind.Gloomwolf, MonsterKind.Gloomwolf },
+            new[] { MonsterKind.Gloomwolf, MonsterKind.Gloomwolf, MonsterKind.Gloomwolf, MonsterKind.Gloomwolf },
+            new[] { MonsterKind.Gloomwolf, MonsterKind.Gloomwolf, MonsterKind.Gloomwolf, MonsterKind.Gloomwolf },
+            new[] { MonsterKind.Gloomwolf, MonsterKind.Gloomwolf, MonsterKind.Gloomwolf, MonsterKind.Gloomwolf, MonsterKind.Gloomwolf },
+        };
+
+        /// <summary>The camp sitting on each objective, in the same order as <see cref="HalfwayCamps"/>.</summary>
+        public static readonly MonsterKind[][] ObjectiveCamps =
+        {
+            new[] { MonsterKind.Bristleboar, MonsterKind.Bristleboar },
+            new[] { MonsterKind.Bristleboar, MonsterKind.Bristleboar, MonsterKind.Gloomwolf },
+            new[] { MonsterKind.Bristleboar, MonsterKind.Bristleboar, MonsterKind.Bristleboar },
+            new[] { MonsterKind.Bristleboar, MonsterKind.Bristleboar, MonsterKind.Bristleboar, MonsterKind.Gloomwolf, MonsterKind.Gloomwolf },
+        };
+
+        /// <summary>Distance from the keep's centre to each lane's halfway camp.</summary>
+        public const float HalfwayCampDistance = 60f;
+
         /// <summary>Stats for each kind of monster.</summary>
         public static MonsterStats For(MonsterKind kind) => kind switch
         {
+            // Slow and tough, with a telegraphed charge: it plants itself and shows its line for
+            // ChargeWindUp seconds, then runs it. Sidestep and it stands spent for a moment.
+            MonsterKind.Bristleboar => new MonsterStats(
+                name: "Bristleboar",
+                maxHealth: 140f,
+                damage: 8f,
+                attackInterval: 1.4f,
+                attackRange: 0.5f,
+                speed: 5f,
+                aggroRadius: 7f,
+                leashRadius: 18f,
+                half: 0.5f,
+                chargeDamage: 18f,
+                chargeSpeed: 18f,
+                chargeDistance: 9f,
+                chargeWindUp: 0.7f,
+                chargeCooldown: 4f),
             // Pack hunter: weak alone, a little slower than the hero so he can always run.
             _ => new MonsterStats(
                 name: "Gloomwolf",

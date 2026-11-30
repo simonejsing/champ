@@ -95,7 +95,9 @@ namespace Champ.Sim
             Walls = BuildKeep();
             Torches = BuildTorches(Objectives);
             Props = BuildProps(Objectives);
-            Camps = BuildCamps();
+            Camps = BuildCamps(Objectives);
+            _lanesOpen = new bool[Objectives.Count];
+            _lanesOpen[0] = true; // the Forest: where every game starts
         }
 
         /// <summary>

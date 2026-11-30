@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace Champ.Sim
@@ -35,13 +36,22 @@ namespace Champ.Sim
             }
         }
 
-        public Camp(string name, Vec2 center, int objective, MonsterKind kind, IReadOnlyList<Vec2> postOffsets)
+        /// <summary>
+        /// A camp of <paramref name="members"/>, posted evenly round a small ring about
+        /// <paramref name="center"/> -- wider for bigger groups, so nobody starts on top of anyone.
+        /// </summary>
+        public Camp(string name, Vec2 center, int objective, IReadOnlyList<MonsterKind> members)
         {
             Name = name;
             Objective = objective;
             Center = center;
-            for (var i = 0; i < postOffsets.Count; i++)
-                _monsters.Add(new Monster(kind, this, center + postOffsets[i]));
+            var radius = members.Count <= 1 ? 0f : members.Count <= 3 ? 1.6f : 2.4f;
+            for (var i = 0; i < members.Count; i++)
+            {
+                var angle = MathF.PI * 0.5f + i * MathF.PI * 2f / members.Count;
+                var post = center + new Vec2(MathF.Cos(angle), MathF.Sin(angle)) * radius;
+                _monsters.Add(new Monster(members[i], this, post));
+            }
         }
     }
 }
