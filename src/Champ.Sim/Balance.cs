@@ -64,6 +64,16 @@ namespace Champ.Sim
         /// <summary>Distance from the keep's centre to each lane's halfway camp.</summary>
         public const float HalfwayCampDistance = 60f;
 
+        // ---- Lairs ----
+
+        /// <summary>Lair health: a wolf den's, then an objective guard's.</summary>
+        public const float HalfwayLairHealth = 400f;
+        public const float GuardLairHealth = 700f;
+
+        /// <summary>Seconds a cleared camp waits before coming back, while its lair stands.</summary>
+        public const float HalfwayRespawnTime = 45f;
+        public const float GuardRespawnTime = 60f;
+
         /// <summary>Stats for each kind of monster.</summary>
         public static MonsterStats For(MonsterKind kind) => kind switch
         {

@@ -138,6 +138,18 @@ namespace Champ.Sim
 
         public bool Alive => Health > 0f;
 
+        /// <summary>Back at its post at full health, as when the camp was first made.</summary>
+        internal void Revive()
+        {
+            Position = Post;
+            Health = Stats.MaxHealth;
+            State = MonsterState.Idle;
+            Charge = ChargePhase.None;
+            AttackCooldown = 0f;
+            ChargeCooldown = 0f;
+            SinceHurt = float.MaxValue;
+        }
+
         public Monster(MonsterKind kind, Camp camp, Vec2 post)
         {
             Kind = kind;

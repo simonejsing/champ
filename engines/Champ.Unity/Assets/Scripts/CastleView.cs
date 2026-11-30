@@ -64,6 +64,7 @@ namespace Champ.Unity
         // Every blow that landed across this frame's steps, for damage numbers.
         readonly System.Collections.Generic.List<Hit> _frameHits = new System.Collections.Generic.List<Hit>();
         GUIStyle _hudStyle;
+        GUIStyle _smallStyle;
         readonly System.Collections.Generic.List<Rect> _placedLabels = new System.Collections.Generic.List<Rect>();
 
         void Start()
@@ -197,6 +198,9 @@ namespace Champ.Unity
                 }
             }
 
+            for (var c = 0; c < _world.Camps.Count; c++)
+                ShowLair(_world.Camps[c]);
+
             _heroRenderer.enabled = !_world.HeroDead;
             _heroRenderer.color = _world.SinceHurt < HitFlashTime ? HitTint : Color.white;
 
@@ -245,6 +249,40 @@ namespace Champ.Unity
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             return renderer;
+        }
+
+        readonly System.Collections.Generic.Dictionary<Camp, SpriteRenderer> _lairViews =
+            new System.Collections.Generic.Dictionary<Camp, SpriteRenderer>();
+        Sprite _lairSprite;
+        Sprite _razedSprite;
+
+        // A lair: its mound sprite, flashing when struck and blue while warded, swapped for
+        // rubble once razed.
+        void ShowLair(Camp camp)
+        {
+            var lair = camp.Lair;
+            if (!_lairViews.TryGetValue(camp, out var renderer))
+            {
+                var size = lair.Half * 2f * 1.25f;
+                _lairSprite ??= PixelSprite(LairPixels.CreateArgb(false), LairPixels.Width, LairPixels.Height, size);
+                _razedSprite ??= PixelSprite(LairPixels.CreateArgb(true), LairPixels.Width, LairPixels.Height, size);
+                var go = new GameObject(camp.Name + " lair");
+                go.transform.SetParent(transform, false);
+                go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                // Under the monsters, which draw just above it.
+                go.transform.position = new Vector3(lair.Position.X, FloorHeight + 0.003f, lair.Position.Y);
+                renderer = go.AddComponent<SpriteRenderer>();
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                _lairViews.Add(camp, renderer);
+            }
+
+            renderer.sprite = lair.Destroyed ? _razedSprite : _lairSprite;
+            renderer.color =
+                lair.Destroyed ? new Color(0.7f, 0.7f, 0.7f) :
+                !_world.LaneOpen(camp.Objective) ? WardTint :
+                lair.SinceHurt < HitFlashTime ? HitTint :
+                Color.white;
         }
 
         SpriteRenderer CreateTelegraph()
@@ -656,6 +694,10 @@ namespace Champ.Unity
                 var step = gy < Screen.height * 0.5f ? 44f : -44f;
                 for (var tries = 0; tries < 4 && Overlaps(rect); tries++)
                     rect.y += step;
+                // Lifted clear of the minimap in the bottom-right corner.
+                var minimap = MinimapRect();
+                if (LabelBox(rect).Overlaps(minimap))
+                    rect.y = minimap.y - rect.height + 8f;
                 _placedLabels.Add(rect);
                 // A one-pixel drop shadow keeps the text readable over bright torchlight.
                 _labelStyle.normal.textColor = Color.black;
@@ -689,6 +731,8 @@ namespace Champ.Unity
             }
 
             DrawMonsterHealth();
+            DrawLairs();
+            DrawMinimap();
             DrawFloatingText();
             DrawHeroHealth();
             if (_world.HeroDead)
@@ -736,6 +780,36 @@ namespace Champ.Unity
         }
 
         // A small bar over each monster that is hurt or hunting; idle, unhurt ones stay clean.
+        // Over each lair: its health once it has been struck, and a countdown while its cleared
+        // camp waits to come back.
+        void DrawLairs()
+        {
+            _smallStyle ??= new GUIStyle(_labelStyle) { fontSize = Mathf.Max(12, Screen.height / 52) };
+            var w = Mathf.Max(48f, Screen.height / 16f);
+            var h = Mathf.Max(5f, Screen.height / 150f);
+            for (var i = 0; i < _world.Camps.Count; i++)
+            {
+                var camp = _world.Camps[i];
+                var lair = camp.Lair;
+                if (lair.Destroyed)
+                    continue;
+                var sp = _camera.WorldToScreenPoint(new Vector3(lair.Position.X, FloorHeight, lair.Position.Y + lair.Half * 1.3f));
+                var gy = Screen.height - sp.y;
+                if (sp.x < -w || sp.x > Screen.width + w || gy < -40f || gy > Screen.height + 40f)
+                    continue;
+                if (lair.Health < lair.MaxHealth)
+                    Bar(new Rect(sp.x - w * 0.5f, gy - h, w, h), lair.Health / lair.MaxHealth, new Color(0.9f, 0.55f, 0.2f));
+                if (camp.Respawn is float left)
+                {
+                    var old = _labelStyle;
+                    _labelStyle = _smallStyle;
+                    ShadowedLabel(new Rect(sp.x - 100f, gy - h - 24f, 200f, 20f),
+                        "Back in " + Mathf.CeilToInt(left) + "s", new Color(0.8f, 0.8f, 0.8f));
+                    _labelStyle = old;
+                }
+            }
+        }
+
         void DrawMonsterHealth()
         {
             var w = Mathf.Max(30f, Screen.height / 24f);
@@ -878,18 +952,96 @@ namespace Champ.Unity
             GUI.Label(rect, text, _labelStyle);
         }
 
+        // Labels are centred text in a wide rect, so overlaps are judged on a narrower box: roughly
+        // where the words actually are.
+        static Rect LabelBox(Rect rect) =>
+            new Rect(rect.x + 90f, rect.y + 8f, rect.width - 180f, rect.height - 16f);
+
         bool Overlaps(Rect rect)
         {
-            // Labels are centred text, so compare a narrower box than the full 200px rect.
-            var r = new Rect(rect.x + 90f, rect.y + 8f, rect.width - 180f, rect.height - 16f);
+            var r = LabelBox(rect);
             for (var i = 0; i < _placedLabels.Count; i++)
             {
-                var o = _placedLabels[i];
-                if (r.Overlaps(new Rect(o.x + 90f, o.y + 8f, o.width - 180f, o.height - 16f)))
+                if (r.Overlaps(LabelBox(_placedLabels[i])))
                     return true;
             }
 
             return false;
+        }
+
+        // ---- Minimap ----
+
+        // Bottom-right, square, above the controls line.
+        static Rect MinimapRect()
+        {
+            var size = Mathf.Clamp(Screen.height * 0.26f, 140f, 260f);
+            return new Rect(Screen.width - size - 12f, Screen.height - size - 44f, size, size);
+        }
+
+        // The whole map at a glance: lanes, keep and objectives, every camp -- red while it
+        // stands, blue while warded, grey while it waits to respawn, gone once its lair is razed --
+        // and the hero.
+        void DrawMinimap()
+        {
+            var r = MinimapRect();
+            var b = _world.Bounds;
+            Rect Area(Aabb a)
+            {
+                var x0 = r.x + (a.Left - b.Left) / b.W * r.width;
+                var x1 = r.x + (a.Right - b.Left) / b.W * r.width;
+                var y0 = r.y + (b.Top - a.Top) / b.H * r.height;
+                var y1 = r.y + (b.Top - a.Bottom) / b.H * r.height;
+                // At least 2px either way, so a 4 m lane still shows.
+                return new Rect(x0, y0, Mathf.Max(2f, x1 - x0), Mathf.Max(2f, y1 - y0));
+            }
+
+            void Dot(Vec2 at, float size, Color color)
+            {
+                var x = r.x + (at.X - b.Left) / b.W * r.width;
+                var y = r.y + (b.Top - at.Y) / b.H * r.height;
+                GUI.DrawTexture(new Rect(x - size * 0.5f, y - size * 0.5f, size, size), Texture2D.whiteTexture,
+                    ScaleMode.StretchToFill, false, 0f, color, 0f, size * 0.5f);
+            }
+
+            GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f,
+                new Color(0.06f, 0.08f, 0.05f, 0.95f), 0f, 6f);
+            for (var i = 0; i < _world.Surfaces.Count; i++)
+            {
+                var s = _world.Surfaces[i];
+                if (s.Kind == SurfaceKind.Path)
+                    GUI.DrawTexture(Area(s.Box), Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f,
+                        new Color(0.55f, 0.4f, 0.25f, 0.9f), 0f, 0f);
+                else if (s.Kind == SurfaceKind.Stone)
+                    GUI.DrawTexture(Area(s.Box), Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f,
+                        new Color(0.55f, 0.5f, 0.45f, 0.9f), 0f, 0f);
+            }
+
+            for (var i = 0; i < _world.Objectives.Count; i++)
+            {
+                var o = _world.Objectives[i];
+                var c = ResourceColor(o.Resource);
+                c.a = _world.LaneOpen(i) ? 0.85f : 0.4f;
+                GUI.DrawTexture(Area(o.Area), Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, c, 0f, 2f);
+            }
+
+            var dot = Mathf.Max(5f, r.width / 30f);
+            for (var i = 0; i < _world.Camps.Count; i++)
+            {
+                var camp = _world.Camps[i];
+                if (camp.Gone)
+                    continue;
+                var color = camp.Cleared ? new Color(0.5f, 0.5f, 0.5f)
+                    : !_world.LaneOpen(camp.Objective) ? WardTint
+                    : new Color(0.95f, 0.25f, 0.2f);
+                Dot(camp.Center, dot, Color.black);
+                Dot(camp.Center, dot - 2f, color);
+            }
+
+            if (!_world.HeroDead)
+            {
+                Dot(_world.Hero, dot + 1f, Color.black);
+                Dot(_world.Hero, dot - 1f, Color.white);
+            }
         }
 
         GameObject CreateBlock(Aabb box, float baseY, float height, Color color, string name, bool castsShadow)

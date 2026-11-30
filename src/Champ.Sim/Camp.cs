@@ -21,6 +21,20 @@ namespace Champ.Sim
         readonly List<Monster> _monsters = new List<Monster>();
         public IReadOnlyList<Monster> Monsters => _monsters;
 
+        public Lair Lair { get; }
+
+        /// <summary>Seconds a cleared camp waits before coming back, while its lair stands.</summary>
+        public float RespawnTime { get; }
+
+        /// <summary>
+        /// Seconds until a cleared camp comes back, or null when it is not counting down: still
+        /// standing, or its lair destroyed.
+        /// </summary>
+        public float? Respawn { get; internal set; }
+
+        /// <summary>Cleared with its lair destroyed: it will never come back.</summary>
+        public bool Gone => Lair.Destroyed && Cleared;
+
         /// <summary>True once every member is dead.</summary>
         public bool Cleared
         {
@@ -40,11 +54,13 @@ namespace Champ.Sim
         /// A camp of <paramref name="members"/>, posted evenly round a small ring about
         /// <paramref name="center"/> -- wider for bigger groups, so nobody starts on top of anyone.
         /// </summary>
-        public Camp(string name, Vec2 center, int objective, IReadOnlyList<MonsterKind> members)
+        public Camp(string name, Vec2 center, int objective, IReadOnlyList<MonsterKind> members, Lair lair, float respawnTime)
         {
             Name = name;
             Objective = objective;
             Center = center;
+            Lair = lair;
+            RespawnTime = respawnTime;
             var radius = members.Count <= 1 ? 0f : members.Count <= 3 ? 1.6f : 2.4f;
             for (var i = 0; i < members.Count; i++)
             {

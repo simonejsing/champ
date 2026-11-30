@@ -171,7 +171,46 @@ namespace Champ.Sim
                     if (monster.Alive && monster.State == MonsterState.Idle)
                         Alert(camp);
                 }
+
+                // The lair: reached like a monster, by its edge, and defended by its camp.
+                var lair = camp.Lair;
+                if (lair.Destroyed || (lair.Position - Hero).Length > Balance.HeroAttackRadius + lair.Half)
+                    continue;
+                if (!LaneOpen(camp.Objective))
+                {
+                    _hits.Add(new Hit(lair.Position, 0f, onHero: false, warded: true));
+                }
+                else
+                {
+                    lair.Health = MathF.Max(0f, lair.Health - Balance.HeroAttackDamage);
+                    lair.SinceHurt = 0f;
+                    _hits.Add(new Hit(lair.Position, Balance.HeroAttackDamage, onHero: false));
+                }
+
+                Alert(camp);
             }
+        }
+
+        // A cleared camp counts down while its lair stands, then comes back whole at its posts.
+        static void TickRespawn(Camp camp, float dt)
+        {
+            camp.Lair.SinceHurt += dt;
+            if (!camp.Cleared || camp.Lair.Destroyed)
+            {
+                camp.Respawn = null;
+                return;
+            }
+
+            var left = (camp.Respawn ?? camp.RespawnTime) - dt;
+            if (left > 0f)
+            {
+                camp.Respawn = left;
+                return;
+            }
+
+            camp.Respawn = null;
+            for (var i = 0; i < camp.Monsters.Count; i++)
+                camp.Monsters[i].Revive();
         }
 
         static void Alert(Camp camp)
@@ -267,6 +306,7 @@ namespace Champ.Sim
             }
 
             Separate(camp);
+            TickRespawn(camp, dt);
         }
 
         /// <summary>Closer than this, a charger just bites: no room to build up speed.</summary>
@@ -385,6 +425,11 @@ namespace Champ.Sim
         // Two camps per lane: a wolf den astride the lane halfway out, then a camp sitting on the
         // objective itself, in the open middle of the clearing that BuildProps leaves clear.
         // Who stands in each comes from Balance, so lanes are tuned there.
+        // Lairs sit this far from their camp's centre: clear of its ring of posts (at most 2.4
+        // out) and of the lane path (2 either side).
+        const float LairOffset = 4.5f;
+        const float LairHalf = 0.9f;
+
         static List<Camp> BuildCamps(IReadOnlyList<Objective> objectives)
         {
             string[] sides = { "West", "East", "South", "North" };
@@ -393,8 +438,14 @@ namespace Champ.Sim
             {
                 var o = objectives[i];
                 var dir = o.Center.Normalized();
-                camps.Add(new Camp(sides[i] + " Wolf Den", dir * Balance.HalfwayCampDistance, i, Balance.HalfwayCamps[i]));
-                camps.Add(new Camp(o.Name + " Guard", o.Center, i, Balance.ObjectiveCamps[i]));
+                // The den's lair stands just off the lane to the right of the way out; the guard's
+                // behind its camp, on the far side of the clearing from the keep.
+                var side = new Vec2(dir.Y, -dir.X);
+                var den = dir * Balance.HalfwayCampDistance;
+                camps.Add(new Camp(sides[i] + " Wolf Den", den, i, Balance.HalfwayCamps[i],
+                    new Lair(den + side * LairOffset, LairHalf, Balance.HalfwayLairHealth), Balance.HalfwayRespawnTime));
+                camps.Add(new Camp(o.Name + " Guard", o.Center, i, Balance.ObjectiveCamps[i],
+                    new Lair(o.Center + dir * LairOffset, LairHalf, Balance.GuardLairHealth), Balance.GuardRespawnTime));
             }
 
             return camps;

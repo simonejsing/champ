@@ -268,6 +268,14 @@ namespace Champ.Sim
                     return true;
             }
 
+            // So is every lair still standing.
+            for (var i = 0; i < Camps.Count; i++)
+            {
+                var lair = Camps[i].Lair;
+                if (!lair.Destroyed && box.Intersects(lair.Box))
+                    return true;
+            }
+
             return false;
         }
 
@@ -382,7 +390,8 @@ namespace Champ.Sim
                     var px = x + ((h & 0xFF) / 255f - 0.5f) * 1.6f;
                     var py = y + (((h >> 8) & 0xFF) / 255f - 0.5f) * 1.6f;
                     var off = new Vec2(px - c.X, py - c.Y);
-                    if (off.Length < 5f)
+                    // The open middle: the gathering spot, its guard camp and the camp's lair.
+                    if (off.Length < 7f)
                         continue;
                     // Keep the lane's line into the clearing open on the keep side.
                     var along = off.X * home.X + off.Y * home.Y;
