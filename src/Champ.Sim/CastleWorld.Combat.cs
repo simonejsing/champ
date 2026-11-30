@@ -20,12 +20,20 @@ namespace Champ.Sim
         /// </summary>
         public bool Warded { get; }
 
-        public Hit(Vec2 at, float amount, bool onHero, bool warded = false)
+        /// <summary>True when a minion took it.</summary>
+        public bool OnMinion { get; }
+
+        /// <summary>True when a minion dealt it, to a monster.</summary>
+        public bool ByMinion { get; }
+
+        public Hit(Vec2 at, float amount, bool onHero, bool warded = false, bool onMinion = false, bool byMinion = false)
         {
             At = at;
             Amount = amount;
             OnHero = onHero;
             Warded = warded;
+            OnMinion = onMinion;
+            ByMinion = byMinion;
         }
     }
 
@@ -267,7 +275,8 @@ namespace Champ.Sim
                 switch (m.State)
                 {
                     case MonsterState.Idle:
-                        if (!HeroDead && (Hero - m.Position).Length <= s.AggroRadius)
+                        if ((!HeroDead && (Hero - m.Position).Length <= s.AggroRadius) ||
+                            MinionWithin(m.Position, s.AggroRadius))
                             Alert(camp);
                         break;
 
@@ -279,38 +288,42 @@ namespace Champ.Sim
                             break;
                         }
 
-                        if (HeroDead || (m.Position - camp.Center).Length > s.LeashRadius)
+                        if ((m.Position - camp.Center).Length > s.LeashRadius ||
+                            !PickTarget(m, out var at, out var targetHalf, out var victim))
                         {
                             m.State = MonsterState.Return;
                             break;
                         }
 
-                        var toHero = Hero - m.Position;
+                        var toTarget = at - m.Position;
                         if (s.Charges && m.ChargeCooldown <= 0f)
                         {
                             // Far enough to be worth it, close enough to reach: plant and aim.
-                            var reach = toHero.Length;
+                            var reach = toTarget.Length;
                             if (reach >= ChargeMinDistance && reach <= s.ChargeDistance * 0.85f)
                             {
                                 m.Charge = ChargePhase.WindUp;
                                 m.ChargeTimer = s.ChargeWindUp;
-                                m.ChargeDirection = toHero.Normalized();
+                                m.ChargeDirection = toTarget.Normalized();
                                 m.ChargeLanded = false;
                                 break;
                             }
                         }
 
-                        var gap = toHero.Length - s.Half - HeroHalf;
+                        var gap = toTarget.Length - s.Half - targetHalf;
                         if (gap > s.AttackRange)
                         {
-                            // Close in, stopping at biting distance rather than on top of him.
+                            // Close in, stopping at biting distance rather than on top of it.
                             var step = MathF.Min(s.Speed * dt, gap - s.AttackRange * 0.5f);
-                            m.Position = Move(m.Position, toHero.Normalized() * step, s.Half);
+                            m.Position = Move(m.Position, toTarget.Normalized() * step, s.Half);
                         }
                         else if (m.AttackCooldown <= 0f)
                         {
                             m.AttackCooldown = s.AttackInterval;
-                            HurtHero(s.Damage);
+                            if (victim != null)
+                                HurtMinion(victim, s.Damage);
+                            else
+                                HurtHero(s.Damage);
                         }
 
                         break;
@@ -335,7 +348,33 @@ namespace Champ.Sim
             }
 
             Separate(camp);
+            Regroup(camp);
             TickRespawn(camp, dt);
+        }
+
+        // A camp beaten back but not wiped out resets whole: once every survivor has given up the
+        // chase and is home again, its fallen come back at their posts too. Only finishing a camp
+        // off -- then its lair -- makes any of it stick.
+        static void Regroup(Camp camp)
+        {
+            var fallen = false;
+            for (var i = 0; i < camp.Monsters.Count; i++)
+            {
+                var m = camp.Monsters[i];
+                if (!m.Alive)
+                    fallen = true;
+                else if (m.State != MonsterState.Idle)
+                    return; // someone is still fighting, or still on the way home
+            }
+
+            // Fallen but none standing is a cleared camp: that is the lair's countdown, not this.
+            if (!fallen || camp.Cleared)
+                return;
+            for (var i = 0; i < camp.Monsters.Count; i++)
+            {
+                if (!camp.Monsters[i].Alive)
+                    camp.Monsters[i].Revive();
+            }
         }
 
         /// <summary>Closer than this, a charger just bites: no room to build up speed.</summary>
@@ -365,12 +404,21 @@ namespace Champ.Sim
                     var from = m.Position;
                     var stride = s.ChargeSpeed * dt;
                     m.Position = Move(from, m.ChargeDirection * stride, s.Half);
-                    var gap = (Hero - m.Position).Length - s.Half - HeroHalf;
-                    if (!m.ChargeLanded && !HeroDead && gap <= 0.15f)
+                    // Whatever it runs into first, hero or minion, takes the charge.
+                    if (!m.ChargeLanded)
                     {
-                        m.ChargeLanded = true;
-                        HurtHero(s.ChargeDamage);
-                        m.ChargeTimer = 0f;
+                        if (!HeroDead && (Hero - m.Position).Length - s.Half - HeroHalf <= 0.15f)
+                        {
+                            m.ChargeLanded = true;
+                            HurtHero(s.ChargeDamage);
+                            m.ChargeTimer = 0f;
+                        }
+                        else if (MinionAt(m.Position, s.Half + Balance.MinionHalf + 0.15f) is Minion struck)
+                        {
+                            m.ChargeLanded = true;
+                            HurtMinion(struck, s.ChargeDamage);
+                            m.ChargeTimer = 0f;
+                        }
                     }
 
                     // Stopped dead by a wall or a tree: the run is over.
@@ -393,6 +441,76 @@ namespace Champ.Sim
 
                     break;
             }
+        }
+
+        // The nearest thing to attack -- the hero or any minion -- that is still within the camp's
+        // leash, so a monster never chases something it would only have to give up on. False when
+        // there is nothing; victim is null when it is the hero.
+        bool PickTarget(Monster m, out Vec2 at, out float half, out Minion? victim)
+        {
+            var leash = m.Stats.LeashRadius;
+            var center = m.Camp.Center;
+            var best = float.MaxValue;
+            at = default;
+            half = 0f;
+            victim = null;
+            if (!HeroDead && (Hero - center).Length <= leash)
+            {
+                best = (Hero - m.Position).Length;
+                at = Hero;
+                half = HeroHalf;
+            }
+
+            for (var w = 0; w < _waves.Count; w++)
+            {
+                var ms = _waves[w].MinionList;
+                for (var i = 0; i < ms.Count; i++)
+                {
+                    var minion = ms[i];
+                    if (!minion.Alive || (minion.Position - center).Length > leash)
+                        continue;
+                    var d = (minion.Position - m.Position).Length;
+                    if (d >= best)
+                        continue;
+                    best = d;
+                    at = minion.Position;
+                    half = Balance.MinionHalf;
+                    victim = minion;
+                }
+            }
+
+            return best < float.MaxValue;
+        }
+
+        bool MinionWithin(Vec2 at, float radius) => MinionAt(at, radius) != null;
+
+        // Any living minion within radius of at, the nearest; null when none is.
+        Minion? MinionAt(Vec2 at, float radius)
+        {
+            Minion? nearest = null;
+            var best = radius;
+            for (var w = 0; w < _waves.Count; w++)
+            {
+                var ms = _waves[w].MinionList;
+                for (var i = 0; i < ms.Count; i++)
+                {
+                    var d = (ms[i].Position - at).Length;
+                    if (ms[i].Alive && d <= best)
+                    {
+                        best = d;
+                        nearest = ms[i];
+                    }
+                }
+            }
+
+            return nearest;
+        }
+
+        void HurtMinion(Minion minion, float amount)
+        {
+            minion.Health -= amount;
+            minion.SinceHurt = 0f;
+            _hits.Add(new Hit(minion.Position, amount, onHero: false, onMinion: true));
         }
 
         void HurtHero(float amount)

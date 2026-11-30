@@ -108,7 +108,7 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
    locked), camps (red standing, blue warded, grey respawning, gone once razed) and the hero.
 
 ### Minions
-6. 🔶 **Lane unlock and first waves.** Walking into an open lane's objective discovers it (an
+6. ✅ **Lane unlock and first waves.** Walking into an open lane's objective discovers it (an
    announcement says so). From then a wave of 3 minions sets out every 30 s, the first at once,
    from just outside that lane's gate, walking the lane in single file to the objective, where
    they spread round the clearing and gather (about 1 resource per 4 s each, straight into the
@@ -118,7 +118,15 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
    next wave per discovered lane; minions show on the minimap.
    Added from feedback: a green health bar over every minion's head, and a marker at each
    discovered lane's spawn point with a "Next wave Ns" countdown over it.
-7. ⬜ **Minions fight.** Monsters and minions fight each other.
+7. 🔶 **Minions fight.** Monsters notice minions as they notice the hero (within 7 m, the
+   whole camp together) and go for whichever target is nearest, hero or minion; boars charge
+   minions too. A minion fights any monster within 4 m (4 damage a second), then returns to the
+   lane or its spot and carries on. A fresh wave of 3 wears a wolf down but cannot beat a full den
+   alone, so standing camps chew through waves unless the hero helps; kills by minions clear a
+   camp like the hero's. Minions flash red when hit; their blows show pale blue, blows they take
+   orange.
+   Added from feedback: a camp beaten back but not wiped out resets whole. Once every survivor
+   has given up the chase and is home again, its fallen come back at their posts too.
 8. ⬜ **Light bearer.** One minion per wave carries a real light; if it dies, the wave fades out.
 9. ⬜ **Bonus wave on each camp cleared.**
 

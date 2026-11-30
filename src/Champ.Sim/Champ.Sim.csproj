@@ -10,4 +10,9 @@
          every file here already has the explicit `using`s it needs, so nothing relies on it. -->
     <RootNamespace>Champ.Sim</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Lets the tests set up exact situations (one wolf down, say) without playing them out. Only
+         the dotnet build sees this; Unity compiles the sources itself and never reads it. -->
+    <InternalsVisibleTo Include="Champ.Sim.Tests" />
+  </ItemGroup>
 </Project>

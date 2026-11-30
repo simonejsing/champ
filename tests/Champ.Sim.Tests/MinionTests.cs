@@ -2,6 +2,8 @@ using System.Linq;
 using Champ.Sim;
 using Xunit;
 
+#nullable enable
+
 public class MinionTests
 {
     const float Dt = 1f / 60f;
@@ -14,12 +16,14 @@ public class MinionTests
             world.Tick(Dt, Still);
     }
 
-    // Clears every camp on the Forest lane, invulnerable, swinging at each camp's centre, then
-    // razes their lairs so nothing comes back mid-test.
-    static void SecureForest(CastleWorld world)
+    // Clears every camp on the Forest lane (but one named to spare), invulnerable, swinging at
+    // each camp's centre, then razes their lairs so nothing comes back mid-test. Waves are held
+    // meanwhile, so none is out when it returns.
+    static void SecureForest(CastleWorld world, string? spare = null)
     {
         world.Invulnerable = true;
-        foreach (var camp in world.Camps.Where(c => c.Objective == Forest))
+        world.WavesPaused = true;
+        foreach (var camp in world.Camps.Where(c => c.Objective == Forest && c.Name != spare))
         {
             world.PlaceHero(camp.Center);
             for (var t = 0f; t < 30f && !camp.Cleared; t += Dt)
@@ -32,6 +36,7 @@ public class MinionTests
         }
 
         world.Invulnerable = false;
+        world.WavesPaused = false;
         world.PlaceHero(CastleWorld.Home);
     }
 
@@ -79,6 +84,7 @@ public class MinionTests
     public void Waves_keep_coming_at_the_interval()
     {
         var world = new CastleWorld();
+        SecureForest(world);
         Discover(world, Forest);
         Run(world, Balance.WaveInterval + 0.1f);
         Assert.Equal(2, world.Waves.Count);
@@ -115,10 +121,10 @@ public class MinionTests
     public void Minions_gather_nothing_while_the_objective_is_guarded()
     {
         var world = new CastleWorld();
-        // Discovered, but the camps stand: the hero ran past them.
+        // The den is gone, but the guard still sits on the Forest: it falls on the minions.
+        SecureForest(world, spare: "Forest Guard");
         Discover(world, Forest);
         Run(world, 50f);
-        Assert.Contains(world.Waves.SelectMany(w => w.Minions), x => x.State == MinionState.Gathering);
         Assert.Equal(0, world.Stockpile[ResourceKind.Wood]);
     }
 
@@ -126,6 +132,7 @@ public class MinionTests
     public void Minions_wither_and_die_and_their_wave_goes_with_them()
     {
         var world = new CastleWorld();
+        SecureForest(world);
         Discover(world, Forest);
         var first = world.Waves[0];
         var m = first.Minions[0];

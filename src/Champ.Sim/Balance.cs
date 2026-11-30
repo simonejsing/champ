@@ -91,6 +91,21 @@ namespace Champ.Sim
         /// <summary>Half the side of a minion's square body.</summary>
         public const float MinionHalf = 0.25f;
 
+        /// <summary>Damage one minion's blow does.</summary>
+        public const float MinionDamage = 4f;
+
+        /// <summary>Seconds between a minion's blows.</summary>
+        public const float MinionAttackInterval = 1f;
+
+        /// <summary>Gap between a minion's edge and a monster's at which it can strike.</summary>
+        public const float MinionAttackRange = 0.4f;
+
+        /// <summary>
+        /// How close a monster must come before a minion drops what it is doing to fight it. Short:
+        /// they are workers, not hunters, and only fight what is on top of them.
+        /// </summary>
+        public const float MinionAggroRadius = 4f;
+
         // ---- Lairs ----
 
         /// <summary>Lair health: a wolf den's, then an objective guard's.</summary>

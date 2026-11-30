@@ -1,3 +1,5 @@
+#nullable enable
+
 using System.Collections.Generic;
 
 namespace Champ.Sim
@@ -41,6 +43,15 @@ namespace Champ.Sim
 
         /// <summary>Gathered so far but not yet a whole unit; whole units go straight to the stockpile.</summary>
         internal float Carry { get; set; }
+
+        /// <summary>The monster it is fighting, or null when it is not fighting.</summary>
+        public Monster? Foe { get; internal set; }
+
+        /// <summary>Seconds until it can strike again.</summary>
+        internal float AttackCooldown { get; set; }
+
+        /// <summary>Seconds since it last took damage; large when it never has. For hit flashes.</summary>
+        public float SinceHurt { get; internal set; } = float.MaxValue;
 
         public Minion(Wave wave, int index, float maxHealth)
         {

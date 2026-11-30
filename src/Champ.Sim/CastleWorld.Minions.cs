@@ -100,18 +100,38 @@ namespace Champ.Sim
         void TickMinion(Minion m, float dt)
         {
             m.Health -= Balance.MinionDecay * dt;
+            m.SinceHurt += dt;
+            m.AttackCooldown -= dt;
             if (!m.Alive)
                 return;
+
+            // Anything that comes at it is fought first, whatever it was doing.
+            m.Foe = NearestFoe(m.Position);
+            if (m.Foe != null)
+            {
+                Fight(m, m.Foe, dt);
+                return;
+            }
 
             var lane = m.Wave.Lane;
             switch (m.State)
             {
                 case MinionState.Marching:
-                    // Straight down the lane, which the layout keeps clear of anything solid.
+                    // Straight down the lane, which the layout keeps clear of anything solid. A
+                    // minion knocked off its line by a fight walks back to it before going on.
                     var start = LaneStart(lane);
                     var end = Objectives[lane].Center;
                     var length = (end - start).Length;
-                    m.Along += Balance.MinionSpeed * dt;
+                    var onLine = start + (end - start) * (Math.Clamp(m.Along, 0f, length) / length);
+                    var back = onLine - m.Position;
+                    var stride = Balance.MinionSpeed * dt;
+                    if (back.Length > stride)
+                    {
+                        m.Position = Move(m.Position, back * (stride / back.Length), Balance.MinionHalf);
+                        break;
+                    }
+
+                    m.Along += stride;
                     m.Position = start + (end - start) * (Math.Clamp(m.Along, 0f, length) / length);
                     if (m.Along >= length - ArriveDistance)
                         m.State = MinionState.Settling;
@@ -135,6 +155,13 @@ namespace Champ.Sim
                     break;
 
                 case MinionState.Gathering:
+                    // Pulled off its spot by a fight: back to it first.
+                    if ((m.Spot - m.Position).Length > 0.05f)
+                    {
+                        m.State = MinionState.Settling;
+                        break;
+                    }
+
                     // The same rule as the hero's: nothing comes out of a guarded objective.
                     if (GuardingCamp(lane) != null)
                         break;
@@ -147,6 +174,57 @@ namespace Champ.Sim
 
                     break;
             }
+        }
+
+        // The nearest monster close enough to fight: alive, on an open lane (a warded one would
+        // only shrug the blows off) and not on its way home, when it is no threat.
+        Monster? NearestFoe(Vec2 at)
+        {
+            Monster? nearest = null;
+            var best = Balance.MinionAggroRadius;
+            for (var c = 0; c < Camps.Count; c++)
+            {
+                var camp = Camps[c];
+                if (!LaneOpen(camp.Objective))
+                    continue;
+                for (var i = 0; i < camp.Monsters.Count; i++)
+                {
+                    var monster = camp.Monsters[i];
+                    if (!monster.Alive || monster.State == MonsterState.Return)
+                        continue;
+                    var d = (monster.Position - at).Length;
+                    if (d <= best)
+                    {
+                        best = d;
+                        nearest = monster;
+                    }
+                }
+            }
+
+            return nearest;
+        }
+
+        // Close with the foe and strike it whenever the blow is ready. A struck camp turns on its
+        // attackers like one struck by the hero.
+        void Fight(Minion m, Monster foe, float dt)
+        {
+            var toFoe = foe.Position - m.Position;
+            var gap = toFoe.Length - Balance.MinionHalf - foe.Stats.Half;
+            if (gap > Balance.MinionAttackRange)
+            {
+                var step = MathF.Min(Balance.MinionSpeed * dt, gap - Balance.MinionAttackRange * 0.5f);
+                m.Position = Move(m.Position, toFoe.Normalized() * step, Balance.MinionHalf);
+                return;
+            }
+
+            if (m.AttackCooldown > 0f)
+                return;
+            m.AttackCooldown = Balance.MinionAttackInterval;
+            foe.Health -= Balance.MinionDamage;
+            foe.SinceHurt = 0f;
+            _hits.Add(new Hit(foe.Position, Balance.MinionDamage, onHero: false, byMinion: true));
+            if (foe.Alive && foe.State == MonsterState.Idle)
+                Alert(foe.Camp);
         }
 
         /// <summary>How far short of the objective's centre a marching minion peels off to its spot.</summary>

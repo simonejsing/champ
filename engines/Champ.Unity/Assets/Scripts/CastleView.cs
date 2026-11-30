@@ -237,7 +237,11 @@ namespace Champ.Unity
                 var jitter = UnityEngine.Random.Range(-0.5f, 0.5f);
                 AddFloating(new Vector3(hit.At.X + jitter, FloorHeight, hit.At.Y),
                     hit.Warded ? "Immune" : Mathf.RoundToInt(hit.Amount).ToString(),
-                    hit.Warded ? WardTint : hit.OnHero ? new Color(1f, 0.4f, 0.35f) : Color.white);
+                    hit.Warded ? WardTint :
+                    hit.OnHero ? new Color(1f, 0.4f, 0.35f) :
+                    hit.OnMinion ? new Color(1f, 0.62f, 0.3f) :
+                    hit.ByMinion ? new Color(0.72f, 0.85f, 1f) :
+                    Color.white);
             }
         }
 
@@ -1040,6 +1044,7 @@ namespace Champ.Unity
                     if (Mathf.Abs(dx) > 0.001f)
                         renderer.flipX = dx < 0f;
                     renderer.transform.position = at;
+                    renderer.color = m.SinceHurt < HitFlashTime ? HitTint : Color.white;
                 }
             }
 
