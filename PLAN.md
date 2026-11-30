@@ -134,7 +134,7 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
    (`Balance.WaveBearers`, 1 for now), ready for the extra-lights upgrade.
    Added from feedback: an objective is only discovered (and its waves only start) if the hero
    reaches it after beating its lane's halfway camp at least once.
-9. 🔶 **Secured lanes send bigger waves** (replaces the original "bonus wave on each camp
+9. ✅ **Secured lanes send bigger waves** (replaces the original "bonus wave on each camp
    cleared", at the user's request). Once both lairs on a lane are razed, the lane is secured for
    good: every wave sent down it from then on has 6 minions instead of 3, still with one light
    bearer in the middle. Razing one lair is not enough; waves already out keep their size. An
