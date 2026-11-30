@@ -1,0 +1,116 @@
+# Champ — game plan
+
+A top-down night-time lane game. The hero leaves the castle, clears monster camps along four lanes,
+and unlocks waves of minions that march out to neutral objectives to gather resources. Resources buy
+upgrades in the castle; the end goal is to grow strong enough to beat the boss hidden in the wilds.
+
+The plan is built as small playable steps. Each one ends with a build to play and a short
+checklist; feedback comes from playing, not from reviewing code.
+
+## Design
+
+### Map
+- About 260×260 with the castle in the middle and a gate on each side.
+- Each gate leads down a lane to one neutral objective near the map edge.
+- The open ground between lanes is the **wilds**, home to rarer resources, tougher monsters and the boss.
+
+| Lane | Objective | Resource | Notes |
+|---|---|---|---|
+| West | Forest | Wood | Easiest lane, the obvious first target |
+| East | Quarry | Stone | |
+| South | Iron Mine | Iron | |
+| North | Gold Mine | Gold | Hardest lane |
+| Wilds | Scattered spots | Moonstone, Ghostcap | Rare; guarded by tougher monsters |
+
+Wood and stone pay for basic upgrades, iron for weapons and armour, gold for light bearers and
+bigger waves. The rare resources pay for formations and top-tier upgrades.
+
+### Monsters
+Monsters get stronger the further they are from the castle.
+
+- **Gloomwolf** (tier 1): fast, weak, comes in packs.
+- **Bristleboar** (tier 2): charges at you.
+- **Mossback Troll** (tier 3): slow and hits hard. Lives in the wilds.
+- **Boss, "The Gloam":** a huge shadow beast that can put out light bearers, so extra lights matter.
+
+Each lane has two camps: a tier-1 camp halfway along and a tier-2 camp at the objective. Monsters
+attack the hero and minions within a limited range, then return to their lair.
+
+Every camp has a **lair**. A cleared camp respawns after a countdown for as long as its lair
+stands. Destroying the lair (lots of HP) removes the camp for good.
+
+### Minions
+- Waves start small and weak and walk their lane to the objective.
+- **Waves are timed, plus a bonus wave each time a camp on that lane is cleared.**
+- Minions lose HP slowly and gather until they expire. Resources reach the stockpile as they are
+  gathered. Healthier minions live longer and so gather more.
+- One minion per wave carries a **light**. If the bearer dies, the wave is lost in the dark and the
+  rest die too.
+- Waves march in a line at first; other formations can be researched later.
+- Castle upgrades (weapons, armour, extra lights, faster mining, bigger waves) only apply to waves
+  sent after the purchase.
+
+### Hero
+- Moves with WASD or the arrow keys.
+- **Attacks with Space, hitting every enemy within a short radius.**
+- Gathers by holding **E** inside an objective clearing.
+- Recalls to the castle with **B** (a 2-second channel that moving cancels).
+- Respawns at the castle after dying. No lose condition; killing the boss wins.
+
+### Decisions made
+| Question | Decision |
+|---|---|
+| What unlocks a lane? | **The hero discovering the objective**: walking into its clearing. |
+| How does the hero attack? | **A key (Space) with a short-radius hit around the hero.** |
+| What spawns waves? | Timed waves plus a bonus wave per camp cleared on that lane (default, open to change). |
+| How do resources get home? | Credited instantly as gathered (default; hauling back is a possible later step). |
+
+## Steps
+
+Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
+
+### Groundwork
+1. ✅ **Bigger map with four lanes.** Four gates, four paths, objective clearings with scenery,
+   torches along lanes, edge labels pointing to each objective.
+   Extras added from feedback: solid scenery, low props with short shadows, recall on **B**,
+   **Esc** to quit.
+2. 🔶 **Gathering and HUD.** Hold **E** in a clearing to gather (1 per second); resource counts
+   along the top; floating "+1" text. Debug keys: **F1** adds 100 of everything, **F4** cycles
+   game speed 1x/2x/4x. (Invulnerability arrives with combat in step 3.)
+
+### Combat
+3. ⬜ **Hero combat and one wolf camp on the west lane.** Space attack, health bars, wolves chase
+   within a range then return home, death sends the hero back to the castle.
+4. ⬜ **All camps, monster types scaled by distance.** Two camps per lane.
+5. ⬜ **Lairs and respawning.** Countdown above a cleared camp's lair; destroying the lair ends the
+   camp for good. Minimap.
+
+### Minions
+6. ⬜ **Lane unlock and first waves.** Discovering an objective unlocks its lane. Waves of three
+   walk out in a line, gather, and slowly die off. No fighting yet.
+7. ⬜ **Minions fight.** Monsters and minions fight each other.
+8. ⬜ **Light bearer.** One minion per wave carries a real light; if it dies, the wave fades out.
+9. ⬜ **Bonus wave on each camp cleared.**
+
+### Castle economy
+10. ⬜ **Upgrade menu in the throne room: weapons and armour.** Upgraded waves look different.
+    (Esc closes the menu rather than quitting while it is open.)
+11. ⬜ **More upgrades:** faster mining, extra light bearers, bigger waves, hero sword and armour.
+12. ⬜ **Formations:** research Wedge and Ring, pick one in the castle.
+
+### Wilds and boss
+13. ⬜ **Rare resources in the wilds,** guarded by trolls.
+14. ⬜ **The boss** in a ruined arena; telegraphed attacks; puts out lights.
+15. ⬜ **Rally.** Entering the arena pulls every wave to the hero and stops gathering until the
+    fight ends.
+16. ⬜ **Victory screen and restart.**
+
+### Polish
+17. ⬜ **Art pass:** pixel sprites, damage numbers, sound.
+18. ⬜ **Balance passes** from playtests. Gameplay numbers live in `src/Champ.Sim/Balance.cs`.
+
+## Testing
+- Logic tests: `dotnet test tests/Champ.Sim.Tests` (no Unity needed).
+- Builds: headless batchmode needs a licence this machine lacks; launching the editor windowed
+  with `-quit -executeMethod Champ.Unity.Editor.BuildScript.BuildWindowsCli` builds with the
+  signed-in licence.

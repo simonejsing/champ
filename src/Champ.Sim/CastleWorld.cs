@@ -103,11 +103,63 @@ namespace Champ.Sim
         /// </summary>
         public void PlaceHero(Vec2 position) => Hero = position;
 
-        public void Tick(float dt, Vec2 input)
+        /// <summary>Everything gathered so far, by the hero now and by minions later.</summary>
+        public Stockpile Stockpile { get; } = new Stockpile();
+
+        /// <summary>
+        /// Index into <see cref="Objectives"/> of the clearing the hero stands in, or -1 outside
+        /// them all. Gathering works anywhere inside a clearing.
+        /// </summary>
+        public int HeroObjective
         {
+            get
+            {
+                for (var i = 0; i < Objectives.Count; i++)
+                {
+                    var a = Objectives[i].Area;
+                    if (Hero.X >= a.Left && Hero.X <= a.Right && Hero.Y >= a.Bottom && Hero.Y <= a.Top)
+                        return i;
+                }
+
+                return -1;
+            }
+        }
+
+        /// <summary>
+        /// Seconds into the current gathering swing, or null when not gathering. A swing needs the
+        /// gather key held, the hero inside a clearing and standing still; letting go, stepping or
+        /// leaving throws the swing away.
+        /// </summary>
+        public float? Gather { get; private set; }
+
+        /// <summary>
+        /// Advances the world by <paramref name="dt"/> seconds. <paramref name="input"/> is the
+        /// movement direction (any length; zero stands still) and <paramref name="gather"/> whether
+        /// the gather key is held.
+        /// </summary>
+        public void Tick(float dt, Vec2 input, bool gather = false)
+        {
+            var still = input.LengthSquared <= 0f;
+            var objective = HeroObjective;
+            if (gather && still && objective >= 0 && Recall == null)
+            {
+                var swing = (Gather ?? 0f) + dt;
+                if (swing >= Balance.HeroGatherTime)
+                {
+                    Stockpile.Add(Objectives[objective].Resource, Balance.HeroGatherAmount);
+                    swing -= Balance.HeroGatherTime;
+                }
+
+                Gather = swing;
+            }
+            else
+            {
+                Gather = null;
+            }
+
             if (Recall is float recall)
             {
-                if (input.LengthSquared > 0f)
+                if (!still)
                 {
                     // Walking off breaks the channel; the step below still happens.
                     Recall = null;
@@ -327,6 +379,9 @@ namespace Champ.Sim
                         continue;
                     if ((h >> 16) % 4 == 0)
                         continue;
+                    // Clear of the corner beacons (see BuildTorches), or a torch ends up inside one.
+                    if (MathF.Min(px - a.Left, a.Right - px) < 5f && MathF.Min(py - a.Bottom, a.Top - py) < 5f)
+                        continue;
                     var size = PropSize(o.Props) * (0.8f + ((h >> 20) & 0xFF) / 255f * 0.4f);
                     props.Add(new Prop(new Aabb(px - size * 0.5f, py - size * 0.5f, size, size), o.Props));
                 }
@@ -343,6 +398,15 @@ namespace Champ.Sim
                 if (MathF.Abs(px) < LaneHalfWidth + 6f || MathF.Abs(py) < LaneHalfWidth + 6f)
                     continue;
                 if (MathF.Abs(px) < KeepHalfW + 12f && MathF.Abs(py) < KeepHalfH + 12f)
+                    continue;
+                var inClearing = false;
+                for (var i = 0; i < objectives.Count && !inClearing; i++)
+                {
+                    var a = objectives[i].Area;
+                    inClearing = px > a.Left - 2f && px < a.Right + 2f && py > a.Bottom - 2f && py < a.Top + 2f;
+                }
+
+                if (inClearing)
                     continue;
                 var g = Hash(n, 1, 59u);
                 // Thin the scatter, a little denser further out.

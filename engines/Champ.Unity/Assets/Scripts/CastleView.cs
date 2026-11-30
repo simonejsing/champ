@@ -54,6 +54,7 @@ namespace Champ.Unity
         Sprite _flameSprite;
         GUIStyle _labelStyle;
         GUIStyle _hintStyle;
+        GUIStyle _hudStyle;
         readonly System.Collections.Generic.List<Rect> _placedLabels = new System.Collections.Generic.List<Rect>();
 
         void Start()
@@ -152,8 +153,17 @@ namespace Champ.Unity
             if (Input.GetKeyDown(KeyCode.Escape))
                 Quit();
 
+            // Debug keys, for getting through testing quickly.
+            if (Input.GetKeyDown(KeyCode.F1))
+                _world.Stockpile.AddAll(Balance.DebugResourceGrant);
+            if (Input.GetKeyDown(KeyCode.F4))
+                // 1x, 2x, 4x, back to 1x. Time.timeScale scales deltaTime, so the sim, the camera
+                // and every timer here speed up together.
+                Time.timeScale = Time.timeScale >= 4f ? 1f : Time.timeScale * 2f;
+
             var before = _world.Hero;
-            _world.Tick(Time.deltaTime, new Vec2(x, y));
+            _world.Tick(Time.deltaTime, new Vec2(x, y), Input.GetKey(KeyCode.E));
+            NoteGathered();
 
             // A jump no step could make -- a recall landing -- cuts the camera straight to the
             // hero instead of easing it across half the map.
@@ -169,6 +179,56 @@ namespace Champ.Unity
             _follow.Update(_world.Hero, viewHeight * _camera.aspect, viewHeight, Time.deltaTime);
             _camera.transform.position =
                 new Vector3(_follow.Center.X, CameraHeight, _follow.Center.Y);
+        }
+
+        // Resource colours: the HUD swatches, the gather bar and the floating "+1" text.
+        static Color ResourceColor(ResourceKind kind) => kind switch
+        {
+            ResourceKind.Wood => new Color(0.78f, 0.55f, 0.3f),
+            ResourceKind.Stone => new Color(0.78f, 0.78f, 0.8f),
+            ResourceKind.Iron => new Color(0.85f, 0.45f, 0.35f),
+            _ => new Color(1f, 0.82f, 0.3f),
+        };
+
+        static readonly ResourceKind[] AllResources =
+            (ResourceKind[])System.Enum.GetValues(typeof(ResourceKind));
+
+        // A "+1 Wood" rising off the hero, one per gain in the stockpile.
+        struct FloatingText
+        {
+            public Vector3 At;
+            public string Text;
+            public Color Color;
+            public float Born;
+        }
+
+        const float FloatingTextLife = 1.2f;
+        readonly System.Collections.Generic.List<FloatingText> _floating = new System.Collections.Generic.List<FloatingText>();
+        int[] _lastStock;
+
+        // Diffs the stockpile against last frame and floats the gains off the hero. Watching the
+        // stockpile rather than the gather call means minions' deliveries can show the same way.
+        void NoteGathered()
+        {
+            _lastStock ??= new int[AllResources.Length];
+            for (var i = 0; i < AllResources.Length; i++)
+            {
+                var kind = AllResources[i];
+                var now = _world.Stockpile[kind];
+                var gained = now - _lastStock[i];
+                _lastStock[i] = now;
+                // Big jumps are the debug grant, which the HUD already shows.
+                if (gained <= 0 || gained >= Balance.DebugResourceGrant)
+                    continue;
+                _floating.Add(new FloatingText
+                {
+                    At = new Vector3(_world.Hero.X, FloorHeight, _world.Hero.Y),
+                    Text = "+" + gained + " " + kind,
+                    // Lifted towards white: the plain resource colour vanishes over its own ground.
+                    Color = Color.Lerp(ResourceColor(kind), Color.white, 0.45f),
+                    Born = Time.time,
+                });
+            }
         }
 
         // Application.Quit is ignored inside the Editor, so there it stops Play mode instead --
@@ -325,13 +385,18 @@ namespace Champ.Unity
                 fontStyle = FontStyle.Bold,
                 fontSize = Mathf.Max(14, Screen.height / 40),
             };
+            var hudBottom = DrawStockpile();
+
             const float margin = 60f;
             _placedLabels.Clear();
             for (var i = 0; i < _world.Objectives.Count; i++)
             {
                 var o = _world.Objectives[i];
                 var c = o.Center;
-                var sp = _camera.WorldToScreenPoint(new Vector3(c.X, FloorHeight, c.Y));
+                // Anchored above the clearing's centre rather than on it: the centre is where the
+                // hero stands to gather, right where the gather bar and prompt go. Six units up
+                // stays inside the 24-unit-tall view while he stands there.
+                var sp = _camera.WorldToScreenPoint(new Vector3(c.X, FloorHeight, c.Y + 6f));
                 // GUI space runs top-down; screen space bottom-up.
                 var gx = sp.x;
                 var gy = Screen.height - sp.y;
@@ -344,7 +409,8 @@ namespace Champ.Unity
                 else
                 {
                     gx = Mathf.Clamp(gx, margin, Screen.width - margin);
-                    gy = Mathf.Clamp(gy, margin * 0.5f, Screen.height - margin * 0.5f);
+                    // Kept below the stockpile panel along the top edge.
+                    gy = Mathf.Clamp(gy, hudBottom + margin * 0.5f, Screen.height - margin * 0.5f);
                     var distance = (c - _world.Hero).Length;
                     text = o.Name + "\n" + Mathf.RoundToInt(distance) + "m";
                 }
@@ -363,19 +429,25 @@ namespace Champ.Unity
                 GUI.Label(rect, text, _labelStyle);
             }
 
-            // Recall channel: a bar filling just below the hero.
+            // Channels: a bar filling just below the hero. Recall wins if both could show.
+            var inClearing = _world.HeroObjective;
             if (_world.Recall is float recall)
             {
-                var hp = _camera.WorldToScreenPoint(new Vector3(_world.Hero.X, FloorHeight, _world.Hero.Y));
-                var w = Mathf.Max(60f, Screen.height / 12f);
-                var h = Mathf.Max(6f, Screen.height / 120f);
-                var bar = new Rect(hp.x - w * 0.5f, Screen.height - hp.y + Screen.height / 30f, w, h);
-                GUI.DrawTexture(bar, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, Color.black, 0f, 0f);
-                var fill = new Rect(bar.x + 1f, bar.y + 1f, (bar.width - 2f) * (recall / CastleWorld.RecallTime), bar.height - 2f);
-                GUI.DrawTexture(fill, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, new Color(0.45f, 0.75f, 1f), 0f, 0f);
-                _labelStyle.normal.textColor = new Color(0.75f, 0.9f, 1f);
-                GUI.Label(new Rect(bar.x - 50f, bar.yMax, bar.width + 100f, 30f), "Recalling", _labelStyle);
+                DrawHeroBar(recall / CastleWorld.RecallTime, new Color(0.45f, 0.75f, 1f), "Recalling");
             }
+            else if (_world.Gather is float swing && inClearing >= 0)
+            {
+                var kind = _world.Objectives[inClearing].Resource;
+                DrawHeroBar(swing / Balance.HeroGatherTime, ResourceColor(kind), "Gathering " + kind);
+            }
+            else if (inClearing >= 0)
+            {
+                // Standing in a clearing but not gathering: say how.
+                var kind = _world.Objectives[inClearing].Resource;
+                DrawHeroText("Hold E to gather " + kind, new Color(1f, 0.9f, 0.6f));
+            }
+
+            DrawFloatingText();
 
             // Controls, bottom-left.
             _hintStyle ??= new GUIStyle(GUI.skin.label)
@@ -384,7 +456,101 @@ namespace Champ.Unity
                 fontSize = Mathf.Max(12, Screen.height / 55),
                 normal = { textColor = new Color(1f, 0.9f, 0.7f, 0.75f) },
             };
-            GUI.Label(new Rect(12f, Screen.height - 40f, 600f, 30f), "WASD move    B recall to castle    Esc quit", _hintStyle);
+            GUI.Label(new Rect(12f, Screen.height - 40f, 900f, 30f),
+                "WASD move    E gather    B recall to castle    Esc quit        debug: F1 +100 all    F4 speed", _hintStyle);
+        }
+
+        // The stockpile across the top centre: a swatch and a count per resource, plus the debug
+        // speed when it is not 1x. Returns the panel's bottom edge, for whatever must stay below it.
+        float DrawStockpile()
+        {
+            _hudStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleLeft,
+                fontStyle = FontStyle.Bold,
+                fontSize = Mathf.Max(14, Screen.height / 38),
+            };
+            var h = _hudStyle.fontSize * 2f;
+            var cell = _hudStyle.fontSize * 7f;
+            var count = AllResources.Length + (Time.timeScale != 1f ? 1 : 0);
+            var panel = new Rect((Screen.width - cell * count) * 0.5f - 10f, 6f, cell * count + 20f, h);
+            GUI.DrawTexture(panel, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, new Color(0f, 0f, 0f, 0.55f), 0f, 6f);
+
+            var swatch = _hudStyle.fontSize * 0.8f;
+            for (var i = 0; i < AllResources.Length; i++)
+            {
+                var kind = AllResources[i];
+                var x = panel.x + 10f + cell * i;
+                GUI.DrawTexture(new Rect(x + 4f, panel.y + (h - swatch) * 0.5f, swatch, swatch),
+                    Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, ResourceColor(kind), 0f, 2f);
+                _hudStyle.normal.textColor = new Color(1f, 0.95f, 0.85f);
+                GUI.Label(new Rect(x + swatch + 10f, panel.y, cell - swatch - 10f, h), kind + " " + _world.Stockpile[kind], _hudStyle);
+            }
+
+            if (Time.timeScale != 1f)
+            {
+                _hudStyle.normal.textColor = new Color(1f, 0.45f, 0.4f);
+                GUI.Label(new Rect(panel.x + 10f + cell * AllResources.Length + 4f, panel.y, cell, h),
+                    "Speed x" + Time.timeScale, _hudStyle);
+            }
+
+            return panel.yMax;
+        }
+
+        Rect HeroBarRect()
+        {
+            var hp = _camera.WorldToScreenPoint(new Vector3(_world.Hero.X, FloorHeight, _world.Hero.Y));
+            var w = Mathf.Max(60f, Screen.height / 12f);
+            var h = Mathf.Max(6f, Screen.height / 120f);
+            return new Rect(hp.x - w * 0.5f, Screen.height - hp.y + Screen.height / 30f, w, h);
+        }
+
+        void DrawHeroBar(float progress, Color color, string text)
+        {
+            var bar = HeroBarRect();
+            GUI.DrawTexture(bar, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, Color.black, 0f, 0f);
+            var fill = new Rect(bar.x + 1f, bar.y + 1f, (bar.width - 2f) * Mathf.Clamp01(progress), bar.height - 2f);
+            GUI.DrawTexture(fill, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, color, 0f, 0f);
+            ShadowedLabel(new Rect(bar.x - 100f, bar.yMax, bar.width + 200f, 30f), text, Color.Lerp(color, Color.white, 0.4f));
+        }
+
+        void DrawHeroText(string text, Color color)
+        {
+            var bar = HeroBarRect();
+            ShadowedLabel(new Rect(bar.x - 150f, bar.y - 4f, bar.width + 300f, 30f), text, color);
+        }
+
+        void DrawFloatingText()
+        {
+            for (var i = _floating.Count - 1; i >= 0; i--)
+            {
+                var f = _floating[i];
+                var age = Time.time - f.Born;
+                if (age >= FloatingTextLife)
+                {
+                    _floating.RemoveAt(i);
+                    continue;
+                }
+
+                var t = age / FloatingTextLife;
+                var sp = _camera.WorldToScreenPoint(f.At);
+                // Rises off the hero's head, fading over the back half of its life.
+                var y = Screen.height - sp.y - Screen.height / 25f - t * Screen.height / 12f;
+                var color = f.Color;
+                color.a = t < 0.5f ? 1f : 1f - (t - 0.5f) * 2f;
+                ShadowedLabel(new Rect(sp.x - 100f, y - 15f, 200f, 30f), f.Text, color);
+            }
+        }
+
+        // Centred bold text with a one-pixel drop shadow, readable over bright torchlight.
+        void ShadowedLabel(Rect rect, string text, Color color)
+        {
+            var shadow = Color.black;
+            shadow.a = color.a;
+            _labelStyle.normal.textColor = shadow;
+            GUI.Label(new Rect(rect.x + 1f, rect.y + 1f, rect.width, rect.height), text, _labelStyle);
+            _labelStyle.normal.textColor = color;
+            GUI.Label(rect, text, _labelStyle);
         }
 
         bool Overlaps(Rect rect)

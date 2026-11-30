@@ -71,3 +71,19 @@ public class MapTests
             Assert.True(seen.Add(o.Resource));
     }
 }
+
+public class LayoutTests
+{
+    [Fact]
+    public void No_prop_stands_on_a_torch()
+    {
+        var world = new CastleWorld();
+        foreach (var t in world.Torches)
+        foreach (var p in world.Props)
+        {
+            var b = p.Box;
+            Assert.False(t.X > b.Left - 0.3f && t.X < b.Right + 0.3f && t.Y > b.Bottom - 0.3f && t.Y < b.Top + 0.3f,
+                $"torch at ({t.X}, {t.Y}) is inside a {p.Kind}");
+        }
+    }
+}
