@@ -1,0 +1,95 @@
+namespace Champ.Sim
+{
+    public enum MonsterKind
+    {
+        Gloomwolf
+    }
+
+    /// <summary>The fixed numbers behind one kind of monster. See <see cref="Balance.For"/>.</summary>
+    public readonly struct MonsterStats
+    {
+        public string Name { get; }
+        public float MaxHealth { get; }
+
+        /// <summary>Damage per bite.</summary>
+        public float Damage { get; }
+
+        /// <summary>Seconds between bites.</summary>
+        public float AttackInterval { get; }
+
+        /// <summary>Gap between its edge and its target's edge at which it can bite.</summary>
+        public float AttackRange { get; }
+
+        public float Speed { get; }
+
+        /// <summary>How close the hero must come, centre to centre, before it notices him.</summary>
+        public float AggroRadius { get; }
+
+        /// <summary>How far from its camp it will chase before giving up and going home.</summary>
+        public float LeashRadius { get; }
+
+        /// <summary>Half the side of its square collision body.</summary>
+        public float Half { get; }
+
+        public MonsterStats(string name, float maxHealth, float damage, float attackInterval, float attackRange,
+            float speed, float aggroRadius, float leashRadius, float half)
+        {
+            Name = name;
+            MaxHealth = maxHealth;
+            Damage = damage;
+            AttackInterval = attackInterval;
+            AttackRange = attackRange;
+            Speed = speed;
+            AggroRadius = aggroRadius;
+            LeashRadius = leashRadius;
+            Half = half;
+        }
+    }
+
+    public enum MonsterState
+    {
+        /// <summary>At its post, watching for the hero.</summary>
+        Idle,
+
+        /// <summary>After the hero, biting whenever it is in reach.</summary>
+        Chase,
+
+        /// <summary>
+        /// Gave up the chase and heading back to its post, ignoring the hero; it heals in full on
+        /// arrival. This is what stops a monster being kited across the map.
+        /// </summary>
+        Return
+    }
+
+    public sealed class Monster
+    {
+        public MonsterKind Kind { get; }
+        public MonsterStats Stats { get; }
+        public Camp Camp { get; }
+
+        /// <summary>Where it stands when idle, near its camp's centre.</summary>
+        public Vec2 Post { get; }
+
+        public Vec2 Position { get; internal set; }
+        public float Health { get; internal set; }
+        public MonsterState State { get; internal set; }
+
+        /// <summary>Seconds until it can bite again.</summary>
+        internal float AttackCooldown { get; set; }
+
+        /// <summary>Seconds since it last took damage; large when it never has. For hit flashes.</summary>
+        public float SinceHurt { get; internal set; } = float.MaxValue;
+
+        public bool Alive => Health > 0f;
+
+        public Monster(MonsterKind kind, Camp camp, Vec2 post)
+        {
+            Kind = kind;
+            Stats = Balance.For(kind);
+            Camp = camp;
+            Post = post;
+            Position = post;
+            Health = Stats.MaxHealth;
+        }
+    }
+}

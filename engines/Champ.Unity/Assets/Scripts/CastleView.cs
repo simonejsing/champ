@@ -101,7 +101,144 @@ namespace Champ.Unity
                 CreateTorch(_world.Torches[i], "Torch " + i);
 
             _hero = CreateHero().transform;
+            _heroRenderer = _hero.GetComponent<SpriteRenderer>();
             _heroLight = CreateHeroLight().transform;
+            _swingRing = CreateSwingRing();
+        }
+
+        // ---- Combat ----
+
+        // How long a hit tints its target red, and how long the swing ring shows.
+        const float HitFlashTime = 0.12f;
+        const float SwingRingTime = 0.18f;
+        static readonly Color HitTint = new Color(1f, 0.35f, 0.35f);
+
+        sealed class MonsterView
+        {
+            public SpriteRenderer Renderer;
+            public Vector3 Last;
+        }
+
+        readonly System.Collections.Generic.Dictionary<Monster, MonsterView> _monsterViews =
+            new System.Collections.Generic.Dictionary<Monster, MonsterView>();
+
+        SpriteRenderer _heroRenderer;
+        SpriteRenderer _swingRing;
+        Sprite _wolfSprite;
+
+        // Brings the drawn monsters, hit flashes, the swing ring and damage numbers in line with
+        // the sim after a tick.
+        void ShowCombat()
+        {
+            for (var c = 0; c < _world.Camps.Count; c++)
+            {
+                var camp = _world.Camps[c];
+                for (var i = 0; i < camp.Monsters.Count; i++)
+                {
+                    var m = camp.Monsters[i];
+                    if (!_monsterViews.TryGetValue(m, out var view))
+                    {
+                        view = new MonsterView { Renderer = CreateMonster(m) };
+                        _monsterViews.Add(m, view);
+                    }
+
+                    var go = view.Renderer.gameObject;
+                    if (!m.Alive)
+                    {
+                        if (go.activeSelf)
+                            go.SetActive(false);
+                        continue;
+                    }
+
+                    if (!go.activeSelf)
+                        go.SetActive(true);
+                    // Just under the hero, so he draws on top where they overlap.
+                    var at = new Vector3(m.Position.X, FloorHeight + 0.005f, m.Position.Y);
+                    // Face the way it is moving; keep facing while standing.
+                    var dx = at.x - view.Last.x;
+                    if (Mathf.Abs(dx) > 0.001f)
+                        view.Renderer.flipX = dx < 0f;
+                    view.Last = at;
+                    go.transform.position = at;
+                    view.Renderer.color = m.SinceHurt < HitFlashTime ? HitTint : Color.white;
+                }
+            }
+
+            _heroRenderer.enabled = !_world.HeroDead;
+            _heroRenderer.color = _world.SinceHurt < HitFlashTime ? HitTint : Color.white;
+
+            // The swing: a ring at the attack radius, flaring out and fading.
+            var swing = _world.SinceSwing;
+            _swingRing.enabled = swing < SwingRingTime && !_world.HeroDead;
+            if (_swingRing.enabled)
+            {
+                var t = swing / SwingRingTime;
+                var r = Balance.HeroAttackRadius * Mathf.Lerp(0.75f, 1f, t);
+                _swingRing.transform.position = new Vector3(_world.Hero.X, FloorHeight + 0.02f, _world.Hero.Y);
+                _swingRing.transform.localScale = new Vector3(r, r, 1f);
+                _swingRing.color = new Color(1f, 0.95f, 0.8f, 1f - t);
+            }
+
+            // Damage numbers: white on monsters, red on the hero.
+            for (var i = 0; i < _world.Hits.Count; i++)
+            {
+                var hit = _world.Hits[i];
+                // A little sideways scatter, so blows landing together do not print on one spot.
+                var jitter = UnityEngine.Random.Range(-0.5f, 0.5f);
+                AddFloating(new Vector3(hit.At.X + jitter, FloorHeight, hit.At.Y),
+                    Mathf.RoundToInt(hit.Amount).ToString(),
+                    hit.OnHero ? new Color(1f, 0.4f, 0.35f) : Color.white);
+            }
+        }
+
+        SpriteRenderer CreateMonster(Monster m)
+        {
+            _wolfSprite ??= PixelSprite(WolfPixels.CreateArgb(), WolfPixels.Width, WolfPixels.Height,
+                // The sprite reads a little larger than the body it collides with.
+                m.Stats.Half * 2f * 1.6f);
+            var go = new GameObject(m.Stats.Name);
+            go.transform.SetParent(transform, false);
+            go.transform.rotation = Quaternion.Euler(90f, 0f, 0f); // lie flat, facing the camera
+            var renderer = go.AddComponent<SpriteRenderer>();
+            renderer.sprite = _wolfSprite;
+            // Unlit like the hero, so its eyes show in the dark.
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return renderer;
+        }
+
+        Sprite PixelSprite(uint[] argb, int width, int height, float worldSize) =>
+            Sprite.Create(
+                CreateTexture(argb, width, height, TextureWrapMode.Clamp),
+                new Rect(0f, 0f, width, height),
+                new Vector2(0.5f, 0.5f),
+                width / worldSize);
+
+        // A thin white ring one unit in radius, scaled to the attack radius and tinted per frame.
+        SpriteRenderer CreateSwingRing()
+        {
+            const int size = 64;
+            var argb = new uint[size * size];
+            for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++)
+            {
+                var dx = (x + 0.5f) / size * 2f - 1f;
+                var dy = (y + 0.5f) / size * 2f - 1f;
+                var d = Mathf.Sqrt(dx * dx + dy * dy);
+                // Soft-edged band just inside the rim.
+                var a = Mathf.Clamp01(1f - Mathf.Abs(d - 0.92f) / 0.08f);
+                argb[y * size + x] = (uint)(Mathf.RoundToInt(a * 255f) << 24) | 0x00FFFFFFu;
+            }
+
+            var go = new GameObject("Swing ring");
+            go.transform.SetParent(transform, false);
+            go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            var renderer = go.AddComponent<SpriteRenderer>();
+            renderer.sprite = PixelSprite(argb, size, size, 2f);
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.enabled = false;
+            return renderer;
         }
 
         // A torch: a dark post, a bright flame on top, and a warm point light at flame height. The
@@ -156,14 +293,17 @@ namespace Champ.Unity
             // Debug keys, for getting through testing quickly.
             if (Input.GetKeyDown(KeyCode.F1))
                 _world.Stockpile.AddAll(Balance.DebugResourceGrant);
+            if (Input.GetKeyDown(KeyCode.F2))
+                _world.Invulnerable = !_world.Invulnerable;
             if (Input.GetKeyDown(KeyCode.F4))
                 // 1x, 2x, 4x, back to 1x. Time.timeScale scales deltaTime, so the sim, the camera
                 // and every timer here speed up together.
                 Time.timeScale = Time.timeScale >= 4f ? 1f : Time.timeScale * 2f;
 
             var before = _world.Hero;
-            _world.Tick(Time.deltaTime, new Vec2(x, y), Input.GetKey(KeyCode.E));
+            _world.Tick(Time.deltaTime, new Vec2(x, y), Input.GetKey(KeyCode.E), Input.GetKey(KeyCode.Space));
             NoteGathered();
+            ShowCombat();
 
             // A jump no step could make -- a recall landing -- cuts the camera straight to the
             // hero instead of easing it across half the map.
@@ -220,16 +360,14 @@ namespace Champ.Unity
                 // Big jumps are the debug grant, which the HUD already shows.
                 if (gained <= 0 || gained >= Balance.DebugResourceGrant)
                     continue;
-                _floating.Add(new FloatingText
-                {
-                    At = new Vector3(_world.Hero.X, FloorHeight, _world.Hero.Y),
-                    Text = "+" + gained + " " + kind,
-                    // Lifted towards white: the plain resource colour vanishes over its own ground.
-                    Color = Color.Lerp(ResourceColor(kind), Color.white, 0.45f),
-                    Born = Time.time,
-                });
+                // Lifted towards white: the plain resource colour vanishes over its own ground.
+                AddFloating(new Vector3(_world.Hero.X, FloorHeight, _world.Hero.Y),
+                    "+" + gained + " " + kind, Color.Lerp(ResourceColor(kind), Color.white, 0.45f));
             }
         }
+
+        void AddFloating(Vector3 at, string text, Color color) =>
+            _floating.Add(new FloatingText { At = at, Text = text, Color = color, Born = Time.time });
 
         // Application.Quit is ignored inside the Editor, so there it stops Play mode instead --
         // Escape then behaves the same whether testing in the Editor or the built player.
@@ -386,6 +524,7 @@ namespace Champ.Unity
                 fontSize = Mathf.Max(14, Screen.height / 40),
             };
             var hudBottom = DrawStockpile();
+            var hudTop = HeroHealthRect().y;
 
             const float margin = 60f;
             _placedLabels.Clear();
@@ -401,21 +540,28 @@ namespace Champ.Unity
                 var gx = sp.x;
                 var gy = Screen.height - sp.y;
                 var onScreen = gx >= 0f && gx <= Screen.width && gy >= 0f && gy <= Screen.height;
+                // A lane with a camp still standing is marked, in a warning colour, until it is cleared.
+                var guarded = _world.GuardingCamp(i) != null;
+                var name = guarded ? o.Name + " (guarded)" : o.Name;
                 string text;
                 if (onScreen)
                 {
-                    text = o.Name;
+                    text = name;
                 }
                 else
                 {
-                    gx = Mathf.Clamp(gx, margin, Screen.width - margin);
-                    // Kept below the stockpile panel along the top edge.
-                    gy = Mathf.Clamp(gy, hudBottom + margin * 0.5f, Screen.height - margin * 0.5f);
                     var distance = (c - _world.Hero).Length;
-                    text = o.Name + "\n" + Mathf.RoundToInt(distance) + "m";
+                    text = name + "\n" + Mathf.RoundToInt(distance) + "m";
+                    // Pinned in by the text's own half-width, so a long name ("Gold Mine
+                    // (guarded)") never runs off the side of the screen.
+                    var half = Mathf.Max(margin, _labelStyle.CalcSize(new GUIContent(name)).x * 0.5f + 10f);
+                    gx = Mathf.Clamp(gx, half, Screen.width - half);
+                    // Kept below the stockpile panel along the top edge and above the health bar
+                    // along the bottom.
+                    gy = Mathf.Clamp(gy, hudBottom + margin * 0.5f, hudTop - margin * 0.5f);
                 }
 
-                var rect = new Rect(gx - 100f, gy - 30f, 200f, 60f);
+                var rect = new Rect(gx - 150f, gy - 30f, 300f, 60f);
                 // Two objectives pinned into the same corner would print on top of each other;
                 // step later ones towards the middle of the screen until they sit clear.
                 var step = gy < Screen.height * 0.5f ? 44f : -44f;
@@ -425,7 +571,7 @@ namespace Champ.Unity
                 // A one-pixel drop shadow keeps the text readable over bright torchlight.
                 _labelStyle.normal.textColor = Color.black;
                 GUI.Label(new Rect(rect.x + 1f, rect.y + 1f, rect.width, rect.height), text, _labelStyle);
-                _labelStyle.normal.textColor = new Color(1f, 0.9f, 0.6f);
+                _labelStyle.normal.textColor = guarded ? GuardedColor : new Color(1f, 0.9f, 0.6f);
                 GUI.Label(rect, text, _labelStyle);
             }
 
@@ -442,12 +588,20 @@ namespace Champ.Unity
             }
             else if (inClearing >= 0)
             {
-                // Standing in a clearing but not gathering: say how.
+                // Standing in a clearing but not gathering: say how, or what is in the way.
                 var kind = _world.Objectives[inClearing].Resource;
-                DrawHeroText("Hold E to gather " + kind, new Color(1f, 0.9f, 0.6f));
+                var guard = _world.GuardingCamp(inClearing);
+                if (guard != null)
+                    DrawHeroText("Defeat the " + guard.Name + " to gather " + kind, GuardedColor);
+                else
+                    DrawHeroText("Hold E to gather " + kind, new Color(1f, 0.9f, 0.6f));
             }
 
+            DrawMonsterHealth();
             DrawFloatingText();
+            DrawHeroHealth();
+            if (_world.HeroDead)
+                DrawDeath();
 
             // Controls, bottom-left.
             _hintStyle ??= new GUIStyle(GUI.skin.label)
@@ -457,7 +611,66 @@ namespace Champ.Unity
                 normal = { textColor = new Color(1f, 0.9f, 0.7f, 0.75f) },
             };
             GUI.Label(new Rect(12f, Screen.height - 40f, 900f, 30f),
-                "WASD move    E gather    B recall to castle    Esc quit        debug: F1 +100 all    F4 speed", _hintStyle);
+                "WASD move    Space attack    E gather    B recall to castle    Esc quit        debug: F1 +100 all    F2 invulnerable    F4 speed", _hintStyle);
+        }
+
+        // Objectives still guarded by a camp on their lane.
+        static readonly Color GuardedColor = new Color(1f, 0.55f, 0.4f);
+
+        static void Bar(Rect rect, float fraction, Color fill)
+        {
+            GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, new Color(0f, 0f, 0f, 0.8f), 0f, 0f);
+            var inner = new Rect(rect.x + 1f, rect.y + 1f, (rect.width - 2f) * Mathf.Clamp01(fraction), rect.height - 2f);
+            GUI.DrawTexture(inner, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, fill, 0f, 0f);
+        }
+
+        // A small bar over each monster that is hurt or hunting; idle, unhurt ones stay clean.
+        void DrawMonsterHealth()
+        {
+            var w = Mathf.Max(30f, Screen.height / 24f);
+            var h = Mathf.Max(4f, Screen.height / 180f);
+            for (var c = 0; c < _world.Camps.Count; c++)
+            {
+                var camp = _world.Camps[c];
+                for (var i = 0; i < camp.Monsters.Count; i++)
+                {
+                    var m = camp.Monsters[i];
+                    if (!m.Alive || (m.Health >= m.Stats.MaxHealth && m.State != MonsterState.Chase))
+                        continue;
+                    var sp = _camera.WorldToScreenPoint(new Vector3(m.Position.X, FloorHeight, m.Position.Y + m.Stats.Half * 1.8f));
+                    Bar(new Rect(sp.x - w * 0.5f, Screen.height - sp.y - h, w, h),
+                        m.Health / m.Stats.MaxHealth, new Color(0.85f, 0.25f, 0.2f));
+                }
+            }
+        }
+
+        // The hero's health, bottom centre, with the debug invulnerability flag beside it.
+        static Rect HeroHealthRect()
+        {
+            var w = Mathf.Max(200f, Screen.width / 4f);
+            var h = Mathf.Max(14f, Screen.height / 40f);
+            return new Rect((Screen.width - w) * 0.5f, Screen.height - h - Screen.height / 14f, w, h);
+        }
+
+        void DrawHeroHealth()
+        {
+            var rect = HeroHealthRect();
+            var h = rect.height;
+            Bar(rect, _world.HeroHealth / Balance.HeroMaxHealth, new Color(0.3f, 0.75f, 0.35f));
+            ShadowedLabel(rect, "HP " + Mathf.CeilToInt(_world.HeroHealth) + " / " + Mathf.RoundToInt(Balance.HeroMaxHealth),
+                Color.white);
+            if (_world.Invulnerable)
+                ShadowedLabel(new Rect(rect.x, rect.y - h - 6f, rect.width, h), "INVULNERABLE", new Color(1f, 0.45f, 0.4f));
+        }
+
+        void DrawDeath()
+        {
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture,
+                ScaleMode.StretchToFill, false, 0f, new Color(0.15f, 0f, 0f, 0.45f), 0f, 0f);
+            var mid = Screen.height * 0.4f;
+            ShadowedLabel(new Rect(0f, mid - 30f, Screen.width, 40f), "You died", new Color(1f, 0.5f, 0.45f));
+            ShadowedLabel(new Rect(0f, mid + 10f, Screen.width, 40f),
+                "Back on your feet at the castle in " + Mathf.CeilToInt(_world.Respawn ?? 0f), Color.white);
         }
 
         // The stockpile across the top centre: a swatch and a count per resource, plus the debug
@@ -556,11 +769,11 @@ namespace Champ.Unity
         bool Overlaps(Rect rect)
         {
             // Labels are centred text, so compare a narrower box than the full 200px rect.
-            var r = new Rect(rect.x + 40f, rect.y + 8f, rect.width - 80f, rect.height - 16f);
+            var r = new Rect(rect.x + 90f, rect.y + 8f, rect.width - 180f, rect.height - 16f);
             for (var i = 0; i < _placedLabels.Count; i++)
             {
                 var o = _placedLabels[i];
-                if (r.Overlaps(new Rect(o.x + 40f, o.y + 8f, o.width - 80f, o.height - 16f)))
+                if (r.Overlaps(new Rect(o.x + 90f, o.y + 8f, o.width - 180f, o.height - 16f)))
                     return true;
             }
 

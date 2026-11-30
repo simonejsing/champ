@@ -53,7 +53,9 @@ stands. Destroying the lair (lots of HP) removes the camp for good.
 ### Hero
 - Moves with WASD or the arrow keys.
 - **Attacks with Space, hitting every enemy within a short radius.**
-- Gathers by holding **E** inside an objective clearing.
+- Gathers by holding **E** inside an objective clearing, but only once **every monster camp on
+  that objective's lane is defeated**. Until then the objective is marked "(guarded)" and standing
+  in it names the camp in the way.
 - Recalls to the castle with **B** (a 2-second channel that moving cancels).
 - Respawns at the castle after dying. No lose condition; killing the boss wins.
 
@@ -63,6 +65,8 @@ stands. Destroying the lair (lots of HP) removes the camp for good.
 | What unlocks a lane? | **The hero discovering the objective**: walking into its clearing. |
 | How does the hero attack? | **A key (Space) with a short-radius hit around the hero.** |
 | What spawns waves? | Timed waves plus a bonus wave per camp cleared on that lane (default, open to change). |
+| When can the hero gather at an objective? | **Only once every camp on its lane is defeated.** |
+| Does a respawned camp (step 5) lock its objective again? | Open: decide in step 5. Today nothing respawns. |
 | How do resources get home? | Credited instantly as gathered (default; hauling back is a possible later step). |
 
 ## Steps
@@ -74,13 +78,17 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
    torches along lanes, edge labels pointing to each objective.
    Extras added from feedback: solid scenery, low props with short shadows, recall on **B**,
    **Esc** to quit.
-2. 🔶 **Gathering and HUD.** Hold **E** in a clearing to gather (1 per second); resource counts
+2. ✅ **Gathering and HUD.** Hold **E** in a clearing to gather (1 per second); resource counts
    along the top; floating "+1" text. Debug keys: **F1** adds 100 of everything, **F4** cycles
    game speed 1x/2x/4x. (Invulnerability arrives with combat in step 3.)
 
 ### Combat
-3. ⬜ **Hero combat and one wolf camp on the west lane.** Space attack, health bars, wolves chase
-   within a range then return home, death sends the hero back to the castle.
+3. 🔶 **Hero combat and one wolf camp on the west lane.** Space swings at everything within a
+   short radius (hold to keep swinging). Three Gloomwolves halfway down the west lane notice the
+   hero within 7 m, or when one is hit, and attack as a pack; chased more than 16 m from their den
+   they go home and heal. The hero has 100 HP, heals inside the keep, and on death gets up at the
+   castle after 5 seconds. Health bars, damage numbers, hit flashes. Debug: **F2** invulnerable.
+   Added from feedback: an objective cannot be gathered until the camps on its lane are defeated.
 4. ⬜ **All camps, monster types scaled by distance.** Two camps per lane.
 5. ⬜ **Lairs and respawning.** Countdown above a cleared camp's lair; destroying the lair ends the
    camp for good. Minimap.

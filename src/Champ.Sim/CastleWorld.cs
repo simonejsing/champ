@@ -7,7 +7,7 @@ namespace Champ.Sim
     /// Top-down world: Y-up, X-right, origin at the courtyard centre. The keep sits in
     /// the middle of a much larger outdoor map -- see <see cref="Bounds"/>.
     /// </summary>
-    public sealed class CastleWorld
+    public sealed partial class CastleWorld
     {
         public const float HeroHalf = 0.4f;
         public const float Speed = 7.5f;
@@ -95,6 +95,7 @@ namespace Champ.Sim
             Walls = BuildKeep();
             Torches = BuildTorches(Objectives);
             Props = BuildProps(Objectives);
+            Camps = BuildCamps();
         }
 
         /// <summary>
@@ -127,21 +128,19 @@ namespace Champ.Sim
 
         /// <summary>
         /// Seconds into the current gathering swing, or null when not gathering. A swing needs the
-        /// gather key held, the hero inside a clearing and standing still; letting go, stepping or
+        /// gather key held, the hero standing still inside a clearing, and every camp on that
+        /// clearing's lane defeated (see <see cref="GuardingCamp"/>); letting go, stepping or
         /// leaving throws the swing away.
         /// </summary>
         public float? Gather { get; private set; }
 
-        /// <summary>
-        /// Advances the world by <paramref name="dt"/> seconds. <paramref name="input"/> is the
-        /// movement direction (any length; zero stands still) and <paramref name="gather"/> whether
-        /// the gather key is held.
-        /// </summary>
-        public void Tick(float dt, Vec2 input, bool gather = false)
+        // The living hero's turn: gathering, recall and movement. Attacking and everything the
+        // monsters do happen in Tick (CastleWorld.Combat.cs) around this.
+        void TickHero(float dt, Vec2 input, bool gather)
         {
             var still = input.LengthSquared <= 0f;
             var objective = HeroObjective;
-            if (gather && still && objective >= 0 && Recall == null)
+            if (gather && still && objective >= 0 && GuardingCamp(objective) == null && Recall == null)
             {
                 var swing = (Gather ?? 0f) + dt;
                 if (swing >= Balance.HeroGatherTime)
@@ -181,15 +180,26 @@ namespace Champ.Sim
                 }
             }
 
-            var delta = input.Normalized() * (Speed * dt);
+            Hero = Move(Hero, input.Normalized() * (Speed * dt), HeroHalf);
+        }
+
+        /// <summary>
+        /// Steps a square body of half-size <paramref name="half"/> by <paramref name="delta"/>,
+        /// one axis at a time so it slides along whatever it runs into. Shared by the hero and
+        /// monsters, so everything collides with the world the same way.
+        /// </summary>
+        Vec2 Move(Vec2 from, Vec2 delta, float half)
+        {
             // Clamp each candidate to the map before testing it, so running into the world
             // edge slides along it the same way running into a wall does.
-            var x = Math.Clamp(Hero.X + delta.X, Bounds.Left + HeroHalf, Bounds.Right - HeroHalf);
-            if (!Collides(new Vec2(x, Hero.Y)))
-                Hero = new Vec2(x, Hero.Y);
-            var y = Math.Clamp(Hero.Y + delta.Y, Bounds.Bottom + HeroHalf, Bounds.Top - HeroHalf);
-            if (!Collides(new Vec2(Hero.X, y)))
-                Hero = new Vec2(Hero.X, y);
+            var at = from;
+            var x = Math.Clamp(at.X + delta.X, Bounds.Left + half, Bounds.Right - half);
+            if (!Collides(new Vec2(x, at.Y), half))
+                at = new Vec2(x, at.Y);
+            var y = Math.Clamp(at.Y + delta.Y, Bounds.Bottom + half, Bounds.Top - half);
+            if (!Collides(new Vec2(at.X, y), half))
+                at = new Vec2(at.X, y);
+            return at;
         }
 
         /// <summary>
@@ -235,13 +245,13 @@ namespace Champ.Sim
             return enter < exit;
         }
 
-        bool Collides(Vec2 position)
+        bool Collides(Vec2 position, float half)
         {
             var box = new Aabb(
-                position.X - HeroHalf,
-                position.Y - HeroHalf,
-                HeroHalf * 2f,
-                HeroHalf * 2f);
+                position.X - half,
+                position.Y - half,
+                half * 2f,
+                half * 2f);
             for (var i = 0; i < Walls.Count; i++)
             {
                 if (box.Intersects(Walls[i]))

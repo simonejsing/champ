@@ -14,5 +14,45 @@ namespace Champ.Sim
 
         /// <summary>What the debug key (F1) adds of every resource.</summary>
         public const int DebugResourceGrant = 100;
+
+        // ---- Hero combat ----
+
+        public const float HeroMaxHealth = 100f;
+
+        /// <summary>Damage one swing does to every enemy it reaches.</summary>
+        public const float HeroAttackDamage = 20f;
+
+        /// <summary>
+        /// How far a swing reaches from the hero's centre. An enemy is hit when its own edge is
+        /// inside this, so bigger monsters are hit from a little further away.
+        /// </summary>
+        public const float HeroAttackRadius = 1.8f;
+
+        /// <summary>Seconds between swings. Holding the attack key swings at this rate.</summary>
+        public const float HeroAttackCooldown = 0.6f;
+
+        /// <summary>Seconds dead before the hero gets up again at the castle.</summary>
+        public const float HeroRespawnTime = 5f;
+
+        /// <summary>Health per second the hero recovers while inside the keep's walls.</summary>
+        public const float HeroKeepRegen = 15f;
+
+        // ---- Monsters ----
+
+        /// <summary>Stats for each kind of monster.</summary>
+        public static MonsterStats For(MonsterKind kind) => kind switch
+        {
+            // Pack hunter: weak alone, a little slower than the hero so he can always run.
+            _ => new MonsterStats(
+                name: "Gloomwolf",
+                maxHealth: 50f,
+                damage: 6f,
+                attackInterval: 1f,
+                attackRange: 0.5f,
+                speed: 6.2f,
+                aggroRadius: 7f,
+                leashRadius: 16f,
+                half: 0.35f),
+        };
     }
 }
