@@ -37,18 +37,19 @@ public class BearerTests
     {
         var (_, wave) = WaveOnAnEmptyLane();
         var bearer = Assert.Single(wave.Minions, m => m.Bearer);
-        Assert.Equal(Balance.WaveSize / 2, bearer.Index);
+        Assert.Equal(wave.Minions.Count / 2, bearer.Index);
     }
 
     [Fact]
     public void Losing_the_bearer_loses_the_wave()
     {
         var (world, wave) = WaveOnAnEmptyLane();
+        var size = wave.Minions.Count;
         Run(world, 5f);
         wave.Minions.Single(m => m.Bearer).Health = 0f;
         world.Tick(Dt, Still);
         Assert.True(wave.Lost);
-        Assert.Equal(Balance.WaveSize - 1, wave.Minions.Count);
+        Assert.Equal(size - 1, wave.Minions.Count);
 
         Run(world, Balance.LostFadeTime + 0.1f);
         Assert.Empty(wave.Minions);
@@ -59,11 +60,12 @@ public class BearerTests
     public void Losing_anyone_else_does_not()
     {
         var (world, wave) = WaveOnAnEmptyLane();
+        var size = wave.Minions.Count;
         Run(world, 5f);
         wave.Minions.First(m => !m.Bearer).Health = 0f;
         Run(world, 3f);
         Assert.False(wave.Lost);
-        Assert.Equal(Balance.WaveSize - 1, wave.Minions.Count);
+        Assert.Equal(size - 1, wave.Minions.Count);
     }
 
     [Fact]

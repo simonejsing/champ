@@ -18,6 +18,28 @@ namespace Champ.Sim
         // Minions ever sent down each lane, numbering the spots they take round the objective.
         int[] _sent = Array.Empty<int>();
 
+        bool[] _secured = Array.Empty<bool>();
+
+        /// <summary>
+        /// Whether every lair on objective <paramref name="objective"/>'s lane has been razed.
+        /// Waves down a secured lane are <see cref="Balance.SecuredWaveSize"/> strong.
+        /// </summary>
+        public bool Secured(int objective) => _secured[objective];
+
+        /// <summary>How many minions the next wave down <paramref name="lane"/> will have.</summary>
+        public int WaveSizeFor(int lane) => _secured[lane] ? Balance.SecuredWaveSize : Balance.WaveSize;
+
+        bool AllLairsRazed(int lane)
+        {
+            for (var i = 0; i < Camps.Count; i++)
+            {
+                if (Camps[i].Objective == lane && !Camps[i].Lair.Destroyed)
+                    return false;
+            }
+
+            return true;
+        }
+
         /// <summary>
         /// Whether the hero has reached objective <paramref name="objective"/> on an open lane after
         /// beating its halfway camp at least once -- from then on the castle sends minion waves down
@@ -73,6 +95,16 @@ namespace Champ.Sim
         void TickMinions(float dt)
         {
 
+            // A lane whose lairs are all razed is secured, for good: bigger waves from now on.
+            for (var i = 0; i < _secured.Length; i++)
+            {
+                if (_secured[i] || !AllLairsRazed(i))
+                    continue;
+                _secured[i] = true;
+                _announcements.Add(Objectives[i].Name + " lane secured: waves of " + Balance.SecuredWaveSize +
+                                   " will march there");
+            }
+
             // Discovery: the hero standing in an open lane's clearing.
             var here = HeroDead ? -1 : HeroObjective;
             if (here >= 0 && !_discovered[here] && CanDiscover(here))
@@ -116,9 +148,10 @@ namespace Champ.Sim
         {
             var wave = new Wave(lane);
             var start = LaneStart(lane);
-            for (var i = 0; i < Balance.WaveSize; i++)
+            var size = WaveSizeFor(lane);
+            for (var i = 0; i < size; i++)
             {
-                var minion = new Minion(wave, i, Balance.MinionMaxHealth, IsBearer(i, Balance.WaveSize, Balance.WaveBearers))
+                var minion = new Minion(wave, i, Balance.MinionMaxHealth, IsBearer(i, size, Balance.WaveBearers))
                 {
                     // Single file: each one sets out a step behind the one before.
                     Along = -i * Balance.MinionSpacing,

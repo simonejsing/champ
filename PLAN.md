@@ -127,14 +127,18 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
    orange.
    Added from feedback: a camp beaten back but not wiped out resets whole. Once every survivor
    has given up the chase and is home again, its fallen come back at their posts too.
-8. 🔶 **Light bearer.** One minion per wave, in the middle of the file, carries a lantern (its own
+8. ✅ **Light bearer.** One minion per wave, in the middle of the file, carries a lantern (its own
    sprite, a real warm light, a yellow minimap dot). If every bearer in a wave dies, the rest are
    lost in the dark: they stop where they stand, gather nothing, and fade away within 1.5 s under
    "Lost in the dark". Losing anyone else does not lose the wave. Bearers per wave is a setting
    (`Balance.WaveBearers`, 1 for now), ready for the extra-lights upgrade.
    Added from feedback: an objective is only discovered (and its waves only start) if the hero
    reaches it after beating its lane's halfway camp at least once.
-9. ⬜ **Bonus wave on each camp cleared.**
+9. 🔶 **Secured lanes send bigger waves** (replaces the original "bonus wave on each camp
+   cleared", at the user's request). Once both lairs on a lane are razed, the lane is secured for
+   good: every wave sent down it from then on has 6 minions instead of 3, still with one light
+   bearer in the middle. Razing one lair is not enough; waves already out keep their size. An
+   announcement says so, and the objective's label reads "(secured)" in green.
 
 ### Castle economy
 10. ⬜ **Upgrade menu in the throne room: weapons and armour.** Upgraded waves look different.

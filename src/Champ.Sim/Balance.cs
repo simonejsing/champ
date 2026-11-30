@@ -70,6 +70,12 @@ namespace Champ.Sim
         public const int WaveSize = 3;
 
         /// <summary>
+        /// Minions per wave down a secured lane: one with both its lairs razed. Still
+        /// <see cref="WaveBearers"/> bearers among them.
+        /// </summary>
+        public const int SecuredWaveSize = 6;
+
+        /// <summary>
         /// Light bearers per wave. A wave whose bearers are all dead is lost in the dark: the rest
         /// of it fade away over <see cref="LostFadeTime"/>.
         /// </summary>

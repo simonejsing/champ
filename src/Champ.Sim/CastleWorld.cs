@@ -101,6 +101,7 @@ namespace Champ.Sim
             _discovered = new bool[Objectives.Count];
             _nextWave = new float[Objectives.Count];
             _sent = new int[Objectives.Count];
+            _secured = new bool[Objectives.Count];
         }
 
         /// <summary>

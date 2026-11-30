@@ -682,7 +682,8 @@ namespace Champ.Unity
                 // still standing is marked guarded, in a warning colour, until it is cleared.
                 var locked = !_world.LaneOpen(i);
                 var guarded = _world.GuardingCamp(i) != null;
-                var name = locked ? o.Name + " (locked)" : guarded ? o.Name + " (guarded)" : o.Name;
+                var secured = _world.Secured(i);
+                var name = locked ? o.Name + " (locked)" : guarded ? o.Name + " (guarded)" : secured ? o.Name + " (secured)" : o.Name;
                 string text;
                 if (onScreen)
                 {
@@ -715,7 +716,7 @@ namespace Champ.Unity
                 // A one-pixel drop shadow keeps the text readable over bright torchlight.
                 _labelStyle.normal.textColor = Color.black;
                 GUI.Label(new Rect(rect.x + 1f, rect.y + 1f, rect.width, rect.height), text, _labelStyle);
-                _labelStyle.normal.textColor = locked ? WardTint : guarded ? GuardedColor : new Color(1f, 0.9f, 0.6f);
+                _labelStyle.normal.textColor = locked ? WardTint : guarded ? GuardedColor : secured ? MinionHealthColor : new Color(1f, 0.9f, 0.6f);
                 GUI.Label(rect, text, _labelStyle);
             }
 

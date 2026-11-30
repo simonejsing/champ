@@ -197,7 +197,9 @@ public class MinionTests
         Discover(world, Forest);
         Run(world, Balance.MinionMaxHealth / Balance.MinionDecay + 1f);
         var wood = world.Stockpile[ResourceKind.Wood];
-        // Two waves overlap in that time; each minion works roughly 35-40 s at 0.25/s.
-        Assert.InRange(wood, 20, 60);
+        // Two waves overlap in that time; each minion works roughly 35-40 s at 0.25/s. Razing the
+        // lane's lairs above secured it, so its waves are the bigger kind.
+        var scale = world.WaveSizeFor(Forest) / (float)Balance.WaveSize;
+        Assert.InRange(wood, 20 * scale, 60 * scale);
     }
 }
