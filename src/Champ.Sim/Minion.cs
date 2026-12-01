@@ -81,6 +81,17 @@ namespace Champ.Sim
         /// </summary>
         public bool Lost { get; internal set; }
 
-        public Wave(int lane) => Lane = lane;
+        /// <summary>Weapons level the castle had bought when it set out; it keeps it for life.</summary>
+        public int WeaponLevel { get; }
+
+        /// <summary>Armour level the castle had bought when it set out.</summary>
+        public int ArmourLevel { get; }
+
+        public Wave(int lane, int weaponLevel = 0, int armourLevel = 0)
+        {
+            Lane = lane;
+            WeaponLevel = weaponLevel;
+            ArmourLevel = armourLevel;
+        }
     }
 }

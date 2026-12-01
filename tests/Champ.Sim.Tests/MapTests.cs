@@ -39,8 +39,12 @@ public class MapTests
         }
         else
         {
-            // South/north: straight along x = 0, through the dais opening for the north gate.
-            Walk(world, c);
+            // South: straight along x = 0. North: through the dais opening, round the throne
+            // and back to x = 0 for the north gate.
+            if (c.Y > 0f)
+                Walk(world, new Vec2(0f, 3f), new Vec2(2.2f, 3.6f), new Vec2(2.2f, 7f), new Vec2(0f, 7.5f), c);
+            else
+                Walk(world, c);
         }
     }
 

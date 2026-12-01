@@ -123,6 +123,7 @@ namespace Champ.Unity
             for (var i = 0; i < _world.Torches.Count; i++)
                 CreateTorch(_world.Torches[i], "Torch " + i);
 
+            CreateThrone();
             _hero = CreateHero().transform;
             _heroRenderer = _hero.GetComponent<SpriteRenderer>();
             _heroLight = CreateHeroLight().transform;
@@ -342,6 +343,20 @@ namespace Champ.Unity
                 new Vector2(0.5f, 0.5f),
                 width / worldSize);
 
+        // The throne: a flat, unlit pixel sprite over its solid box, so it reads in the dark.
+        void CreateThrone()
+        {
+            var box = CastleWorld.Throne;
+            var go = new GameObject("Throne");
+            go.transform.SetParent(transform, false);
+            go.transform.position = new Vector3(box.CenterX, FloorHeight + 0.003f, box.CenterY);
+            go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            var renderer = go.AddComponent<SpriteRenderer>();
+            renderer.sprite = PixelSprite(ThronePixels.CreateArgb(), ThronePixels.Width, ThronePixels.Height, box.W);
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+
         // A thin white ring one unit in radius, scaled to the attack radius and tinted per frame.
         SpriteRenderer CreateSwingRing()
         {
@@ -415,8 +430,29 @@ namespace Champ.Unity
             if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) y += 1f;
             if (Input.GetKeyDown(KeyCode.B))
                 _world.StartRecall();
+            // The upgrade menu: E beside the throne opens it; Esc, E or walking away closes it.
+            // While it is open the hero stands still and the number keys buy.
+            if (_menuOpen && (!_world.HeroAtThrone || Input.GetKeyDown(KeyCode.E)))
+                _menuOpen = false;
+            else if (!_menuOpen && _world.HeroAtThrone && Input.GetKeyDown(KeyCode.E))
+                _menuOpen = true;
+            if (_menuOpen)
+            {
+                if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1))
+                    _world.Buy(UpgradeKind.Weapons);
+                if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2))
+                    _world.Buy(UpgradeKind.Armour);
+                x = 0f;
+                y = 0f;
+            }
+
             if (Input.GetKeyDown(KeyCode.Escape))
-                Quit();
+            {
+                if (_menuOpen)
+                    _menuOpen = false;
+                else
+                    Quit();
+            }
 
             // Debug keys, for getting through testing quickly.
             if (Input.GetKeyDown(KeyCode.F1))
@@ -432,8 +468,8 @@ namespace Champ.Unity
 
             var before = _world.Hero;
             var move = new Vec2(x, y);
-            var gather = Input.GetKey(KeyCode.E);
-            var attack = Input.GetKey(KeyCode.Space);
+            var gather = !_menuOpen && Input.GetKey(KeyCode.E);
+            var attack = !_menuOpen && Input.GetKey(KeyCode.Space);
             // The frame's time in steps of at most MaxStep, so a sped-up frame plays the same as
             // many ordinary ones: one 16x frame is a quarter second of game, in which a charging
             // boar would otherwise cover 5 m in one leap -- through the hero, or a wall.
@@ -761,6 +797,10 @@ namespace Champ.Unity
             DrawHeroHealth();
             if (_world.HeroDead)
                 DrawDeath();
+            if (_menuOpen)
+                DrawUpgradeMenu();
+            else if (_world.HeroAtThrone)
+                DrawHeroText("Press E for upgrades", new Color(1f, 0.85f, 0.45f));
 
             // Controls, bottom-left.
             _hintStyle ??= new GUIStyle(GUI.skin.label)
@@ -770,7 +810,7 @@ namespace Champ.Unity
                 normal = { textColor = new Color(1f, 0.9f, 0.7f, 0.75f) },
             };
             GUI.Label(new Rect(12f, Screen.height - 40f, 900f, 30f),
-                "WASD move    Space attack    E gather    B recall to castle    Esc quit        debug: F1 +100 all    F2 invulnerable    F3 normal speed    F4 faster", _hintStyle);
+                "WASD move    Space attack    E gather (upgrades at the throne)    B recall to castle    Esc quit        debug: F1 +100 all    F2 invulnerable    F3 normal speed    F4 faster", _hintStyle);
         }
 
         // Every camp still standing on an objective's lane, nearest the objective first -- the one
@@ -791,6 +831,65 @@ namespace Champ.Unity
             for (var i = 0; i < names.Length; i++)
                 names[i] = standing[i].Name;
             return string.Join(" and the ", names);
+        }
+
+        bool _menuOpen;
+        GUIStyle _menuStyle;
+        GUIStyle _menuTitleStyle;
+
+        // The throne room's upgrade menu: one row per upgrade with its level, what the next one
+        // does, its price (red where the stockpile falls short) and a Buy button.
+        void DrawUpgradeMenu()
+        {
+            var font = Mathf.Max(14, Screen.height / 45);
+            _menuStyle ??= new GUIStyle(GUI.skin.label) { richText = true, alignment = TextAnchor.MiddleLeft };
+            _menuStyle.fontSize = font;
+            _menuStyle.normal.textColor = new Color(1f, 0.92f, 0.75f);
+            _menuTitleStyle ??= new GUIStyle(_menuStyle) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            _menuTitleStyle.fontSize = font + 4;
+
+            var row = font * 2.4f;
+            var w = Mathf.Min(Screen.width - 40f, font * 44f);
+            var h = row * 5.2f;
+            var panel = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
+            GUI.DrawTexture(panel, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, new Color(0.05f, 0.04f, 0.03f, 0.9f), 0f, 8f);
+            GUI.Label(new Rect(panel.x, panel.y + 8f, w, row), "Throne room: minion upgrades", _menuTitleStyle);
+            GUI.Label(new Rect(panel.x, panel.y + row * 0.85f, w, row * 0.7f),
+                "<color=#c8b898>Only waves sent after a purchase carry it; they show it in their gear.</color>", _menuTitleStyle);
+
+            UpgradeRow(new Rect(panel.x + 16f, panel.y + row * 1.8f, w - 32f, row), UpgradeKind.Weapons, "1",
+                l => "Damage " + Balance.MinionDamageAt(l).ToString("0"));
+            UpgradeRow(new Rect(panel.x + 16f, panel.y + row * 2.9f, w - 32f, row), UpgradeKind.Armour, "2",
+                l => "Takes " + (Balance.MinionArmourAt(l) * 100f).ToString("0") + "% of every blow");
+
+            GUI.Label(new Rect(panel.x, panel.y + row * 4.1f, w, row), "<color=#c8b898>Esc or E to close</color>", _menuTitleStyle);
+        }
+
+        void UpgradeRow(Rect r, UpgradeKind kind, string key, System.Func<int, string> effect)
+        {
+            var level = _world.UpgradeLevel(kind);
+            var cost = _world.UpgradeCost(kind);
+            var text = "<b>[" + key + "] " + kind + "</b>  level " + level + "/" + Balance.UpgradeLevels +
+                       "   <color=#c8b898>" + effect(level) + "</color>";
+            if (cost == null)
+            {
+                text += "   <color=#80e080>maxed</color>";
+            }
+            else
+            {
+                text += "  →  " + effect(level + 1) + "\n<color=#c8b898>Cost:</color> ";
+                foreach (var c in cost)
+                {
+                    var hex = _world.Stockpile[c.Kind] >= c.Amount ? "#f0e0c0" : "#ff7060";
+                    text += "<color=" + hex + ">" + c.Amount + " " + c.Kind + "</color>   ";
+                }
+            }
+
+            GUI.Label(new Rect(r.x, r.y, r.width - 110f, r.height), text, _menuStyle);
+            GUI.enabled = _world.CanBuy(kind);
+            if (GUI.Button(new Rect(r.xMax - 100f, r.y + r.height * 0.2f, 100f, r.height * 0.6f), cost == null ? "Maxed" : "Buy"))
+                _world.Buy(kind);
+            GUI.enabled = true;
         }
 
         // Objectives still guarded by a camp on their lane.
@@ -1042,8 +1141,9 @@ namespace Champ.Unity
         readonly System.Collections.Generic.HashSet<Minion> _minionsSeen = new System.Collections.Generic.HashSet<Minion>();
         readonly System.Collections.Generic.List<Minion> _minionsGone = new System.Collections.Generic.List<Minion>();
         readonly System.Collections.Generic.HashSet<Wave> _wavesMourned = new System.Collections.Generic.HashSet<Wave>();
-        Sprite _minionSprite;
-        Sprite _bearerSprite;
+        // One sprite per look: bearer or not, by the weapons and armour its wave set out with.
+        readonly System.Collections.Generic.Dictionary<(bool, int, int), Sprite> _minionSprites =
+            new System.Collections.Generic.Dictionary<(bool, int, int), Sprite>();
 
         // One sprite per living minion, made as it sets out and dropped as it dies; it faces the
         // way it is walking. Bearers carry a lantern sprite and a real light; a lost wave greys
@@ -1129,13 +1229,18 @@ namespace Champ.Unity
         MinionView CreateMinionView(Minion m)
         {
             var size = Balance.MinionHalf * 2f * 2.6f;
-            _minionSprite ??= PixelSprite(MinionPixels.CreateArgb(false), MinionPixels.Width, MinionPixels.Height, size);
-            _bearerSprite ??= PixelSprite(MinionPixels.CreateArgb(true), MinionPixels.Width, MinionPixels.Height, size);
+            var look = (m.Bearer, m.Wave.WeaponLevel, m.Wave.ArmourLevel);
+            if (!_minionSprites.TryGetValue(look, out var sprite))
+            {
+                sprite = PixelSprite(MinionPixels.CreateArgb(look.Item1, look.Item2, look.Item3),
+                    MinionPixels.Width, MinionPixels.Height, size);
+                _minionSprites.Add(look, sprite);
+            }
             var go = new GameObject(m.Bearer ? "Light bearer" : "Minion");
             go.transform.SetParent(transform, false);
             go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
             var renderer = go.AddComponent<SpriteRenderer>();
-            renderer.sprite = m.Bearer ? _bearerSprite : _minionSprite;
+            renderer.sprite = sprite;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             var view = new MinionView { Renderer = renderer };

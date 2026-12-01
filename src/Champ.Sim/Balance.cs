@@ -121,6 +121,36 @@ namespace Champ.Sim
         /// </summary>
         public const float MinionAggroRadius = 4f;
 
+        // ---- Upgrades ----
+
+        /// <summary>Levels each upgrade in the throne room goes up to.</summary>
+        public const int UpgradeLevels = 3;
+
+        /// <summary>A minion's blow at weapons level <paramref name="level"/>: 4, 6, 8, 10.</summary>
+        public static float MinionDamageAt(int level) => MinionDamage * (1f + 0.5f * level);
+
+        /// <summary>
+        /// The share of every blow a minion still takes at armour level <paramref name="level"/>:
+        /// 100%, 80%, 65%, 50%.
+        /// </summary>
+        public static float MinionArmourAt(int level) => level switch
+        {
+            0 => 1f,
+            1 => 0.8f,
+            2 => 0.65f,
+            _ => 0.5f,
+        };
+
+        /// <summary>
+        /// The price of level <paramref name="level"/> (1-based). Iron for both, as the design has
+        /// it; wood binds the weapons' hafts and stone grinds the armour.
+        /// </summary>
+        public static ResourceCost[] UpgradeCost(UpgradeKind kind, int level) => new[]
+        {
+            new ResourceCost(ResourceKind.Iron, 25 * level),
+            new ResourceCost(kind == UpgradeKind.Weapons ? ResourceKind.Wood : ResourceKind.Stone, 30 * level),
+        };
+
         // ---- Lairs ----
 
         /// <summary>Lair health: a wolf den's, then an objective guard's.</summary>

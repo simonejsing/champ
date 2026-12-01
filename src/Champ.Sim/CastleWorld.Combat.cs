@@ -510,6 +510,7 @@ namespace Champ.Sim
 
         void HurtMinion(Minion minion, float amount)
         {
+            amount *= Balance.MinionArmourAt(minion.Wave.ArmourLevel);
             minion.Health -= amount;
             minion.SinceHurt = 0f;
             _hits.Add(new Hit(minion.Position, amount, onHero: false, onMinion: true));

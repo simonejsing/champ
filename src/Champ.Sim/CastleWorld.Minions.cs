@@ -146,7 +146,7 @@ namespace Champ.Sim
 
         void SendWave(int lane)
         {
-            var wave = new Wave(lane);
+            var wave = new Wave(lane, UpgradeLevel(UpgradeKind.Weapons), UpgradeLevel(UpgradeKind.Armour));
             var start = LaneStart(lane);
             var size = WaveSizeFor(lane);
             for (var i = 0; i < size; i++)
@@ -295,9 +295,10 @@ namespace Champ.Sim
             if (m.AttackCooldown > 0f)
                 return;
             m.AttackCooldown = Balance.MinionAttackInterval;
-            foe.Health -= Balance.MinionDamage;
+            var damage = Balance.MinionDamageAt(m.Wave.WeaponLevel);
+            foe.Health -= damage;
             foe.SinceHurt = 0f;
-            _hits.Add(new Hit(foe.Position, Balance.MinionDamage, onHero: false, byMinion: true));
+            _hits.Add(new Hit(foe.Position, damage, onHero: false, byMinion: true));
             if (foe.Alive && foe.State == MonsterState.Idle)
                 Alert(foe.Camp);
         }

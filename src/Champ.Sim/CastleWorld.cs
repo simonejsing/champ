@@ -264,6 +264,9 @@ namespace Champ.Sim
                     return true;
             }
 
+            if (box.Intersects(Throne))
+                return true;
+
             // Props are solid too. A plain scan is cheap at a few hundred boxes; a spatial grid
             // can replace it once monsters and minions start asking the same question.
             for (var i = 0; i < Props.Count; i++)
@@ -337,7 +340,7 @@ namespace Champ.Sim
                 // two side corridors and the north room.
                 new(-7f, -6f), new(7f, -6f), new(-7f, 0f), new(7f, 0f),
                 new(-7f, 4.3f), new(7f, 4.3f),
-                new(0f, 5f),
+                new(-2.6f, 5f), new(2.6f, 5f), // flanking the throne
                 new(-13f, 3f), new(13f, 3f),
                 new(-9f, 8f), new(9f, 8f),
             };

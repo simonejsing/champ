@@ -141,8 +141,17 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
    announcement says so, and the objective's label reads "(secured)" in green.
 
 ### Castle economy
-10. ⬜ **Upgrade menu in the throne room: weapons and armour.** Upgraded waves look different.
-    (Esc closes the menu rather than quitting while it is open.)
+10. 🔶 **Upgrade menu in the throne room: weapons and armour.** A throne stands at the back of
+    the throne room (north of the dais), solid, with a torch either side. Standing within 1.5 m of
+    it shows "Press E for upgrades"; E opens the menu, Esc or E closes it (Esc no longer quits
+    while it is open), and walking away closes it.
+    Buy with **1** / **2** or the Buy buttons; the hero stands still while it is open. Each goes
+    to level 3. Weapons: minion blows 4 → 6 → 8 → 10. Armour: minions take 80% → 65% → 50% of
+    every blow. Level n costs 25n Iron plus 30n Wood (weapons) or 30n Stone (armour). Each wave
+    keeps the levels it set out with, so only waves sent after a purchase carry it, and they show
+    it: weapons turn the pick into a sword (steel, then a red crossguard and longer blade, then
+    gold-hilted); armour swaps the cap for a helmet, then adds pauldrons and a breastplate, then
+    full plate with a red plume. Bearers keep their lantern but show the armour.
 11. ⬜ **More upgrades:** faster mining, extra light bearers, bigger waves, hero sword and armour.
 12. ⬜ **Formations:** research Wedge and Ring, pick one in the castle.
 
