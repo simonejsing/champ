@@ -126,6 +126,24 @@ namespace Champ.Sim
         /// <summary>Levels each upgrade in the throne room goes up to.</summary>
         public const int UpgradeLevels = 3;
 
+        /// <summary>Levels <paramref name="kind"/> goes up to. Extra lights stop at two (three bearers).</summary>
+        public static int UpgradeMax(UpgradeKind kind) => kind == UpgradeKind.Lights ? 2 : UpgradeLevels;
+
+        /// <summary>A gathering minion's rate at mining level <paramref name="level"/>: +1/3 a level, 0.25 to 0.5 a second.</summary>
+        public static float MinionGatherRateAt(int level) => MinionGatherRate * (1f + level / 3f);
+
+        /// <summary>Light bearers per wave at lights level <paramref name="level"/>: 1, 2, 3.</summary>
+        public static int WaveBearersAt(int level) => WaveBearers + level;
+
+        /// <summary>Extra minions per wave at wave-size level <paramref name="level"/>, on top of either size.</summary>
+        public static int WaveSizeBonusAt(int level) => level;
+
+        /// <summary>The hero's swing at sword level <paramref name="level"/>: 20, 26, 32, 38.</summary>
+        public static float HeroDamageAt(int level) => HeroAttackDamage * (1f + 0.3f * level);
+
+        /// <summary>The share of every blow the hero still takes at armour level <paramref name="level"/>: 100%, 85%, 70%, 55%.</summary>
+        public static float HeroArmourAt(int level) => 1f - 0.15f * level;
+
         /// <summary>A minion's blow at weapons level <paramref name="level"/>: 4, 6, 8, 10.</summary>
         public static float MinionDamageAt(int level) => MinionDamage * (1f + 0.5f * level);
 
@@ -142,14 +160,23 @@ namespace Champ.Sim
         };
 
         /// <summary>
-        /// The price of level <paramref name="level"/> (1-based). Iron for both, as the design has
-        /// it; wood binds the weapons' hafts and stone grinds the armour.
+        /// The price of level <paramref name="level"/> (1-based), after the design: wood and stone
+        /// for the basic upgrade (mining), iron for weapons and armour, gold for lights and bigger
+        /// waves.
         /// </summary>
-        public static ResourceCost[] UpgradeCost(UpgradeKind kind, int level) => new[]
+        public static ResourceCost[] UpgradeCost(UpgradeKind kind, int level) => kind switch
         {
-            new ResourceCost(ResourceKind.Iron, 25 * level),
-            new ResourceCost(kind == UpgradeKind.Weapons ? ResourceKind.Wood : ResourceKind.Stone, 30 * level),
+            UpgradeKind.Weapons => Cost(ResourceKind.Iron, 25 * level, ResourceKind.Wood, 30 * level),
+            UpgradeKind.Armour => Cost(ResourceKind.Iron, 25 * level, ResourceKind.Stone, 30 * level),
+            UpgradeKind.Mining => Cost(ResourceKind.Wood, 30 * level, ResourceKind.Stone, 20 * level),
+            UpgradeKind.Lights => Cost(ResourceKind.Gold, 30 * level, ResourceKind.Wood, 20 * level),
+            UpgradeKind.WaveSize => Cost(ResourceKind.Gold, 25 * level, ResourceKind.Stone, 25 * level),
+            UpgradeKind.HeroSword => Cost(ResourceKind.Iron, 20 * level, ResourceKind.Wood, 20 * level),
+            _ => Cost(ResourceKind.Iron, 20 * level, ResourceKind.Stone, 20 * level),
         };
+
+        static ResourceCost[] Cost(ResourceKind a, int amountA, ResourceKind b, int amountB) =>
+            new[] { new ResourceCost(a, amountA), new ResourceCost(b, amountB) };
 
         // ---- Lairs ----
 

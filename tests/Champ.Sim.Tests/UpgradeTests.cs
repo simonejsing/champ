@@ -143,4 +143,82 @@ public class UpgradeTests
             Assert.NotEqual(MinionPixels.CreateArgb(true), MinionPixels.CreateArgb(true, w, System.Math.Max(a, 1)));
         }
     }
+
+    [Fact]
+    public void Extra_lights_stop_at_two()
+    {
+        var world = new CastleWorld();
+        world.Stockpile.AddAll(10000);
+        Assert.True(world.Buy(UpgradeKind.Lights));
+        Assert.True(world.Buy(UpgradeKind.Lights));
+        Assert.False(world.Buy(UpgradeKind.Lights));
+        Assert.Equal(3, Balance.WaveBearersAt(world.UpgradeLevel(UpgradeKind.Lights)));
+    }
+
+    [Fact]
+    public void Later_waves_carry_more_lights_more_minions_and_mine_faster()
+    {
+        var world = Discovered();
+        var old = world.Waves.Single();
+        world.Stockpile.AddAll(1000);
+        world.Buy(UpgradeKind.Lights);
+        world.Buy(UpgradeKind.WaveSize);
+        world.Buy(UpgradeKind.Mining);
+
+        var fresh = NextWave(world);
+        Assert.Equal(0, old.MiningLevel);
+        Assert.Equal(Balance.WaveSize + 1, fresh.Minions.Count);
+        Assert.Equal(2, fresh.Minions.Count(m => m.Bearer));
+        Assert.Equal(1, fresh.MiningLevel);
+        Assert.True(Balance.MinionGatherRateAt(1) > Balance.MinionGatherRate);
+    }
+
+    [Fact]
+    public void A_wave_with_two_lights_survives_losing_one()
+    {
+        var world = Discovered();
+        world.Stockpile.AddAll(1000);
+        world.Buy(UpgradeKind.Lights);
+        var wave = NextWave(world);
+        wave.Minions.First(m => m.Bearer).Health = 0f;
+        world.Tick(Dt, Still);
+        Assert.False(wave.Lost);
+        wave.Minions.First(m => m.Bearer).Health = 0f;
+        world.Tick(Dt, Still);
+        Assert.True(wave.Lost);
+    }
+
+    [Fact]
+    public void The_hero_sword_hits_harder_at_once()
+    {
+        var world = new CastleWorld();
+        world.Stockpile.AddAll(1000);
+        world.Buy(UpgradeKind.HeroSword);
+        var wolf = world.HalfwayCamp(Forest)!.Monsters[0];
+        world.PlaceHero(wolf.Position + new Vec2(0.8f, 0f));
+        world.Tick(Dt, Still, attack: true);
+        Assert.Equal(Balance.HeroDamageAt(1), world.Hits.First(h => !h.OnHero && !h.OnMinion).Amount, 3);
+    }
+
+    [Fact]
+    public void Hero_armour_softens_every_blow_at_once()
+    {
+        var world = new CastleWorld();
+        world.Stockpile.AddAll(1000);
+        world.Buy(UpgradeKind.HeroArmour);
+        var wolf = world.HalfwayCamp(Forest)!.Monsters[0];
+        world.PlaceHero(wolf.Position + new Vec2(0.8f, 0f));
+        float? bite = null;
+        for (var t = 0f; t < 5f && bite == null; t += Dt)
+        {
+            world.Tick(Dt, Still);
+            foreach (var h in world.Hits)
+            {
+                if (h.OnHero)
+                    bite = h.Amount;
+            }
+        }
+
+        Assert.Equal(Balance.For(MonsterKind.Gloomwolf).Damage * Balance.HeroArmourAt(1), bite!.Value, 3);
+    }
 }

@@ -152,7 +152,23 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
     it: weapons turn the pick into a sword (steel, then a red crossguard and longer blade, then
     gold-hilted); armour swaps the cap for a helmet, then adds pauldrons and a breastplate, then
     full plate with a red plume. Bearers keep their lantern but show the armour.
-11. ⬜ **More upgrades:** faster mining, extra light bearers, bigger waves, hero sword and armour.
+11. 🔶 **More upgrades** in the same throne menu, now split into two tabs, **Minions** and
+    **Hero**, switched with **Tab** or by clicking a heading; the number keys (or the Buy buttons)
+    buy within the open tab:
+    - **Faster mining** (3 levels, 30n Wood + 20n Stone): each minion gathers 0.25 → 0.33 →
+      0.42 → 0.5 a second.
+    - **Extra lights** (2 levels, 30n Gold + 20n Wood): 2, then 3 light bearers a wave, spread
+      evenly down the file. The wave is lost only when every one of them is dead.
+    - **Bigger waves** (3 levels, 25n Gold + 25n Stone): +1 minion a wave per level, on top of
+      either size (3, or 6 once the lane is secured).
+    - **Hero sword** (3 levels, 20n Iron + 20n Wood): swing 20 → 26 → 32 → 38, at once.
+    - **Hero armour** (3 levels, 20n Iron + 20n Stone): the hero takes 85% → 70% → 55% of every
+      blow, at once.
+    Like weapons and armour, the three minion upgrades reach only waves sent after the purchase.
+    Added from feedback: the upgrade menu is split into tabs so it is not squished, and the
+    markers pointing the way to each objective are icons of its resource (log, boulder, ingot,
+    nugget) instead of names, framed in the lane's state colour (blue locked, red guarded, green
+    secured) with the distance under them off screen. The stockpile counts use the same icons.
 12. ⬜ **Formations:** research Wedge and Ring, pick one in the castle.
 
 ### Wilds and boss

@@ -87,11 +87,15 @@ namespace Champ.Sim
         /// <summary>Armour level the castle had bought when it set out.</summary>
         public int ArmourLevel { get; }
 
-        public Wave(int lane, int weaponLevel = 0, int armourLevel = 0)
+        /// <summary>Mining level the castle had bought when it set out.</summary>
+        public int MiningLevel { get; }
+
+        public Wave(int lane, int weaponLevel = 0, int armourLevel = 0, int miningLevel = 0)
         {
             Lane = lane;
             WeaponLevel = weaponLevel;
             ArmourLevel = armourLevel;
+            MiningLevel = miningLevel;
         }
     }
 }

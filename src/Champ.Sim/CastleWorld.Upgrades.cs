@@ -11,7 +11,22 @@ namespace Champ.Sim
         Weapons,
 
         /// <summary>Lighter wounds: <see cref="Balance.MinionArmourAt"/>.</summary>
-        Armour
+        Armour,
+
+        /// <summary>Faster gathering: <see cref="Balance.MinionGatherRateAt"/>.</summary>
+        Mining,
+
+        /// <summary>More light bearers per wave: <see cref="Balance.WaveBearersAt"/>.</summary>
+        Lights,
+
+        /// <summary>More minions per wave: <see cref="Balance.WaveSizeBonusAt"/>.</summary>
+        WaveSize,
+
+        /// <summary>The hero's own blade, effective at once: <see cref="Balance.HeroDamageAt"/>.</summary>
+        HeroSword,
+
+        /// <summary>The hero's own armour, effective at once: <see cref="Balance.HeroArmourAt"/>.</summary>
+        HeroArmour
     }
 
     /// <summary>An amount of one resource, as an upgrade's price.</summary>
@@ -61,14 +76,14 @@ namespace Champ.Sim
             }
         }
 
-        /// <summary>Levels bought of <paramref name="kind"/>, 0 to <see cref="Balance.UpgradeLevels"/>.</summary>
+        /// <summary>Levels bought of <paramref name="kind"/>, 0 to <see cref="Balance.UpgradeMax"/>.</summary>
         public int UpgradeLevel(UpgradeKind kind) => _upgrades[(int)kind];
 
         /// <summary>The price of the next level of <paramref name="kind"/>; null once it is maxed.</summary>
         public ResourceCost[]? UpgradeCost(UpgradeKind kind)
         {
             var next = _upgrades[(int)kind] + 1;
-            return next > Balance.UpgradeLevels ? null : Balance.UpgradeCost(kind, next);
+            return next > Balance.UpgradeMax(kind) ? null : Balance.UpgradeCost(kind, next);
         }
 
         public bool CanBuy(UpgradeKind kind)
@@ -86,8 +101,9 @@ namespace Champ.Sim
         }
 
         /// <summary>
-        /// Buys the next level of <paramref name="kind"/> if the stockpile covers it. Only waves
-        /// sent after the purchase carry it; those already out keep what they set out with.
+        /// Buys the next level of <paramref name="kind"/> if the stockpile covers it. Minion
+        /// upgrades reach only waves sent after the purchase; those already out keep what they set
+        /// out with. The hero's own sword and armour work at once.
         /// </summary>
         public bool Buy(UpgradeKind kind)
         {

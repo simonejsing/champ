@@ -27,7 +27,9 @@ namespace Champ.Sim
         public bool Secured(int objective) => _secured[objective];
 
         /// <summary>How many minions the next wave down <paramref name="lane"/> will have.</summary>
-        public int WaveSizeFor(int lane) => _secured[lane] ? Balance.SecuredWaveSize : Balance.WaveSize;
+        public int WaveSizeFor(int lane) =>
+            (_secured[lane] ? Balance.SecuredWaveSize : Balance.WaveSize) +
+            Balance.WaveSizeBonusAt(UpgradeLevel(UpgradeKind.WaveSize));
 
         bool AllLairsRazed(int lane)
         {
@@ -146,12 +148,14 @@ namespace Champ.Sim
 
         void SendWave(int lane)
         {
-            var wave = new Wave(lane, UpgradeLevel(UpgradeKind.Weapons), UpgradeLevel(UpgradeKind.Armour));
+            var wave = new Wave(lane, UpgradeLevel(UpgradeKind.Weapons), UpgradeLevel(UpgradeKind.Armour),
+                UpgradeLevel(UpgradeKind.Mining));
+            var bearers = Balance.WaveBearersAt(UpgradeLevel(UpgradeKind.Lights));
             var start = LaneStart(lane);
             var size = WaveSizeFor(lane);
             for (var i = 0; i < size; i++)
             {
-                var minion = new Minion(wave, i, Balance.MinionMaxHealth, IsBearer(i, size, Balance.WaveBearers))
+                var minion = new Minion(wave, i, Balance.MinionMaxHealth, IsBearer(i, size, bearers))
                 {
                     // Single file: each one sets out a step behind the one before.
                     Along = -i * Balance.MinionSpacing,
@@ -240,7 +244,7 @@ namespace Champ.Sim
                     // The same rule as the hero's: nothing comes out of a guarded objective.
                     if (GuardingCamp(lane) != null)
                         break;
-                    m.Carry += Balance.MinionGatherRate * dt;
+                    m.Carry += Balance.MinionGatherRateAt(m.Wave.MiningLevel) * dt;
                     while (m.Carry >= 1f)
                     {
                         m.Carry -= 1f;

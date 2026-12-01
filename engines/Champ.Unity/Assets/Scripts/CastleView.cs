@@ -438,10 +438,14 @@ namespace Champ.Unity
                 _menuOpen = true;
             if (_menuOpen)
             {
-                if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1))
-                    _world.Buy(UpgradeKind.Weapons);
-                if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2))
-                    _world.Buy(UpgradeKind.Armour);
+                if (Input.GetKeyDown(KeyCode.Tab))
+                    _menuTab = (_menuTab + 1) % MenuTabs.Length;
+                var rows = MenuTabs[_menuTab].Rows;
+                for (var i = 0; i < rows.Length; i++)
+                {
+                    if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i))
+                        _world.Buy(rows[i]);
+                }
                 x = 0f;
                 y = 0f;
             }
@@ -684,9 +688,28 @@ namespace Champ.Unity
             CreateBlock(prop.Box, ground, height, color, name, castsShadow: true);
         }
 
-        // Objective names, drawn over the world. One on screen sits above its clearing; one off
-        // screen is pinned to the screen edge in its direction with the distance to it, so every
-        // lane's end can be found from anywhere.
+        GUIStyle _distanceStyle;
+        readonly System.Collections.Generic.Dictionary<ResourceKind, Texture2D> _resourceIcons =
+            new System.Collections.Generic.Dictionary<ResourceKind, Texture2D>();
+
+        // Side of an objective's badge on screen.
+        static float BadgeSize => Mathf.Max(36f, Screen.height / 20f);
+
+        Texture2D ResourceIcon(ResourceKind kind)
+        {
+            if (!_resourceIcons.TryGetValue(kind, out var tex))
+            {
+                tex = CreateTexture(ResourceIconPixels.CreateArgb(kind), ResourceIconPixels.Size, ResourceIconPixels.Size, TextureWrapMode.Clamp);
+                _resourceIcons.Add(kind, tex);
+            }
+
+            return tex;
+        }
+
+        // Objective badges, drawn over the world: the resource's icon, framed in the lane's state
+        // colour. One on screen sits above its clearing; one off screen is pinned to the screen
+        // edge in its direction with the distance to it, so every lane's end can be found from
+        // anywhere.
         void OnGUI()
         {
             if (_world == null)
@@ -696,6 +719,12 @@ namespace Champ.Unity
                 alignment = TextAnchor.MiddleCenter,
                 fontStyle = FontStyle.Bold,
                 fontSize = Mathf.Max(14, Screen.height / 40),
+            };
+            _distanceStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.UpperCenter,
+                fontStyle = FontStyle.Bold,
+                fontSize = Mathf.Max(12, Screen.height / 60),
             };
             var hudBottom = DrawStockpile();
             var hudTop = HeroHealthRect().y;
@@ -719,41 +748,51 @@ namespace Champ.Unity
                 var locked = !_world.LaneOpen(i);
                 var guarded = _world.GuardingCamp(i) != null;
                 var secured = _world.Secured(i);
-                var name = locked ? o.Name + " (locked)" : guarded ? o.Name + " (guarded)" : secured ? o.Name + " (secured)" : o.Name;
-                string text;
-                if (onScreen)
+                // A badge with the resource's icon, framed in the lane's state colour. Off screen it
+                // is pinned to the edge, with the distance under it.
+                var badge = BadgeSize;
+                var distanceH = onScreen ? 0f : _distanceStyle.fontSize * 1.4f;
+                if (!onScreen)
                 {
-                    text = name;
-                }
-                else
-                {
-                    var distance = (c - _world.Hero).Length;
-                    text = name + "\n" + Mathf.RoundToInt(distance) + "m";
-                    // Pinned in by the text's own half-width, so a long name ("Gold Mine
-                    // (guarded)") never runs off the side of the screen.
-                    var half = Mathf.Max(margin, _labelStyle.CalcSize(new GUIContent(name)).x * 0.5f + 10f);
+                    var half = badge * 0.5f + 10f;
                     gx = Mathf.Clamp(gx, half, Screen.width - half);
                     // Kept below the stockpile panel along the top edge and above the health bar
                     // along the bottom.
-                    gy = Mathf.Clamp(gy, hudBottom + margin * 0.5f, hudTop - margin * 0.5f);
+                    gy = Mathf.Clamp(gy, hudBottom + margin * 0.5f, hudTop - margin * 0.5f - distanceH);
                 }
 
-                var rect = new Rect(gx - 150f, gy - 30f, 300f, 60f);
-                // Two objectives pinned into the same corner would print on top of each other;
+                var rect = new Rect(gx - badge * 0.5f, gy - badge * 0.5f, badge, badge + distanceH);
+                // Two objectives pinned into the same corner would sit on top of each other;
                 // step later ones towards the middle of the screen until they sit clear.
-                var step = gy < Screen.height * 0.5f ? 44f : -44f;
+                var step = (gy < Screen.height * 0.5f ? 1f : -1f) * (rect.height + 6f);
                 for (var tries = 0; tries < 4 && Overlaps(rect); tries++)
                     rect.y += step;
                 // Lifted clear of the minimap in the bottom-right corner.
                 var minimap = MinimapRect();
-                if (LabelBox(rect).Overlaps(minimap))
-                    rect.y = minimap.y - rect.height + 8f;
+                if (rect.Overlaps(minimap))
+                    rect.y = minimap.y - rect.height - 6f;
                 _placedLabels.Add(rect);
-                // A one-pixel drop shadow keeps the text readable over bright torchlight.
-                _labelStyle.normal.textColor = Color.black;
-                GUI.Label(new Rect(rect.x + 1f, rect.y + 1f, rect.width, rect.height), text, _labelStyle);
-                _labelStyle.normal.textColor = locked ? WardTint : guarded ? GuardedColor : secured ? MinionHealthColor : new Color(1f, 0.9f, 0.6f);
-                GUI.Label(rect, text, _labelStyle);
+
+                var frame = locked ? WardTint : guarded ? GuardedColor : secured ? MinionHealthColor : new Color(1f, 0.9f, 0.6f);
+                var box = new Rect(rect.x, rect.y, badge, badge);
+                GUI.DrawTexture(new Rect(box.x + 2f, box.y + 2f, box.width, box.height), Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, new Color(0f, 0f, 0f, 0.5f), 0f, 8f);
+                GUI.DrawTexture(box, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, frame, 0f, 8f);
+                var inner = new Rect(box.x + 3f, box.y + 3f, box.width - 6f, box.height - 6f);
+                GUI.DrawTexture(inner, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, new Color(0.08f, 0.07f, 0.06f, 0.92f), 0f, 6f);
+                var pad = badge * 0.14f;
+                // A locked lane's icon is dimmed under the ward's blue.
+                var tint = locked ? new Color(0.55f, 0.65f, 0.95f, 0.6f) : Color.white;
+                GUI.DrawTexture(new Rect(inner.x + pad, inner.y + pad, inner.width - pad * 2f, inner.height - pad * 2f),
+                    ResourceIcon(o.Resource), ScaleMode.ScaleToFit, true, 0f, tint, 0f, 0f);
+                if (!onScreen)
+                {
+                    var distance = Mathf.RoundToInt((c - _world.Hero).Length) + "m";
+                    var dr = new Rect(rect.x - 20f, box.yMax, badge + 40f, distanceH);
+                    _distanceStyle.normal.textColor = Color.black;
+                    GUI.Label(new Rect(dr.x + 1f, dr.y + 1f, dr.width, dr.height), distance, _distanceStyle);
+                    _distanceStyle.normal.textColor = frame;
+                    GUI.Label(dr, distance, _distanceStyle);
+                }
             }
 
             // Channels: a bar filling just below the hero. Recall wins if both could show.
@@ -839,45 +878,122 @@ namespace Champ.Unity
 
         // The throne room's upgrade menu: one row per upgrade with its level, what the next one
         // does, its price (red where the stockpile falls short) and a Buy button.
+        // The menu's tabs, each with its rows in key order from 1. Tab (or clicking a heading)
+        // switches between them.
+        sealed class MenuTab
+        {
+            public string Title;
+            public string Note;
+            public UpgradeKind[] Rows;
+        }
+
+        static readonly MenuTab[] MenuTabs =
+        {
+            new MenuTab
+            {
+                Title = "Minions",
+                Note = "Only waves sent after a purchase carry it.",
+                Rows = new[] { UpgradeKind.Weapons, UpgradeKind.Armour, UpgradeKind.Mining, UpgradeKind.Lights, UpgradeKind.WaveSize },
+            },
+            new MenuTab
+            {
+                Title = "Hero",
+                Note = "Works at once.",
+                Rows = new[] { UpgradeKind.HeroSword, UpgradeKind.HeroArmour },
+            },
+        };
+
+        int _menuTab;
+        GUIStyle _tabStyle;
+
+        static string UpgradeName(UpgradeKind kind) => kind switch
+        {
+            UpgradeKind.Weapons => "Minion weapons",
+            UpgradeKind.Armour => "Minion armour",
+            UpgradeKind.Mining => "Faster mining",
+            UpgradeKind.Lights => "Extra lights",
+            UpgradeKind.WaveSize => "Bigger waves",
+            UpgradeKind.HeroSword => "Hero sword",
+            _ => "Hero armour",
+        };
+
+        static string UpgradeEffect(UpgradeKind kind, int level) => kind switch
+        {
+            UpgradeKind.Weapons => "Damage " + Balance.MinionDamageAt(level).ToString("0"),
+            UpgradeKind.Armour => "Takes " + (Balance.MinionArmourAt(level) * 100f).ToString("0") + "% of every blow",
+            UpgradeKind.Mining => Balance.MinionGatherRateAt(level).ToString("0.##") + " a second each",
+            UpgradeKind.Lights => Balance.WaveBearersAt(level) + " light bearer" + (Balance.WaveBearersAt(level) == 1 ? "" : "s") + " a wave",
+            UpgradeKind.WaveSize => "+" + Balance.WaveSizeBonusAt(level) + " minions a wave",
+            UpgradeKind.HeroSword => "Swing " + Balance.HeroDamageAt(level).ToString("0"),
+            _ => "Takes " + (Balance.HeroArmourAt(level) * 100f).ToString("0") + "% of every blow",
+        };
+
         void DrawUpgradeMenu()
         {
-            var font = Mathf.Max(14, Screen.height / 45);
+            var font = Mathf.Max(14, Screen.height / 48);
             _menuStyle ??= new GUIStyle(GUI.skin.label) { richText = true, alignment = TextAnchor.MiddleLeft };
             _menuStyle.fontSize = font;
             _menuStyle.normal.textColor = new Color(1f, 0.92f, 0.75f);
             _menuTitleStyle ??= new GUIStyle(_menuStyle) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
             _menuTitleStyle.fontSize = font + 4;
+            _tabStyle ??= new GUIStyle(GUI.skin.button) { richText = true };
+            _tabStyle.fontSize = font + 2;
 
-            var row = font * 2.4f;
-            var w = Mathf.Min(Screen.width - 40f, font * 44f);
-            var h = row * 5.2f;
-            var panel = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
-            GUI.DrawTexture(panel, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, new Color(0.05f, 0.04f, 0.03f, 0.9f), 0f, 8f);
-            GUI.Label(new Rect(panel.x, panel.y + 8f, w, row), "Throne room: minion upgrades", _menuTitleStyle);
-            GUI.Label(new Rect(panel.x, panel.y + row * 0.85f, w, row * 0.7f),
-                "<color=#c8b898>Only waves sent after a purchase carry it; they show it in their gear.</color>", _menuTitleStyle);
+            // Sized for the longest tab, so switching tabs never resizes the panel.
+            var longest = 0;
+            foreach (var t in MenuTabs)
+                longest = Mathf.Max(longest, t.Rows.Length);
+            var row = font * 3.4f;
+            var gap = font * 0.6f;
+            var w = Mathf.Min(Screen.width - 40f, font * 46f);
+            var h = font * 9.5f + longest * (row + gap);
+            var panel = new Rect((Screen.width - w) * 0.5f, Mathf.Max(10f, (Screen.height - h) * 0.5f), w, h);
+            GUI.DrawTexture(panel, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, new Color(0.05f, 0.04f, 0.03f, 0.92f), 0f, 8f);
+            GUI.Label(new Rect(panel.x, panel.y + 8f, w, font * 2f), "Throne room: upgrades", _menuTitleStyle);
 
-            UpgradeRow(new Rect(panel.x + 16f, panel.y + row * 1.8f, w - 32f, row), UpgradeKind.Weapons, "1",
-                l => "Damage " + Balance.MinionDamageAt(l).ToString("0"));
-            UpgradeRow(new Rect(panel.x + 16f, panel.y + row * 2.9f, w - 32f, row), UpgradeKind.Armour, "2",
-                l => "Takes " + (Balance.MinionArmourAt(l) * 100f).ToString("0") + "% of every blow");
+            // Tab headings.
+            var tabW = (w - 32f) / MenuTabs.Length;
+            var tabY = panel.y + font * 2.6f;
+            for (var i = 0; i < MenuTabs.Length; i++)
+            {
+                var label = i == _menuTab ? "<b>" + MenuTabs[i].Title + "</b>" : "<color=#a09078>" + MenuTabs[i].Title + "</color>";
+                var r = new Rect(panel.x + 16f + i * tabW, tabY, tabW - 6f, font * 2.2f);
+                if (i == _menuTab)
+                    GUI.DrawTexture(new Rect(r.x, r.yMax - 3f, r.width, 3f), Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, new Color(1f, 0.8f, 0.4f), 0f, 0f);
+                if (GUI.Button(r, label, _tabStyle))
+                    _menuTab = i;
+            }
 
-            GUI.Label(new Rect(panel.x, panel.y + row * 4.1f, w, row), "<color=#c8b898>Esc or E to close</color>", _menuTitleStyle);
+            var tab = MenuTabs[_menuTab];
+            var y = tabY + font * 2.6f;
+            GUI.Label(new Rect(panel.x + 16f, y, w - 32f, font * 1.6f), "<color=#c8b898><i>" + tab.Note + "</i></color>", _menuStyle);
+            y += font * 2f;
+
+            for (var i = 0; i < tab.Rows.Length; i++)
+            {
+                var r = new Rect(panel.x + 16f, y, w - 32f, row);
+                GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, new Color(1f, 0.9f, 0.7f, 0.06f), 0f, 4f);
+                UpgradeRow(new Rect(r.x + 10f, r.y, r.width - 20f, r.height), tab.Rows[i], (i + 1).ToString());
+                y += row + gap;
+            }
+
+            GUI.Label(new Rect(panel.x, panel.yMax - font * 2.2f, w, font * 1.8f),
+                "<color=#c8b898>Tab switch tabs    1-" + tab.Rows.Length + " buy    Esc or E close</color>", _menuTitleStyle);
         }
 
-        void UpgradeRow(Rect r, UpgradeKind kind, string key, System.Func<int, string> effect)
+        void UpgradeRow(Rect r, UpgradeKind kind, string key)
         {
             var level = _world.UpgradeLevel(kind);
             var cost = _world.UpgradeCost(kind);
-            var text = "<b>[" + key + "] " + kind + "</b>  level " + level + "/" + Balance.UpgradeLevels +
-                       "   <color=#c8b898>" + effect(level) + "</color>";
+            var text = "<b>[" + key + "] " + UpgradeName(kind) + "</b>  level " + level + "/" + Balance.UpgradeMax(kind) +
+                       "   <color=#c8b898>" + UpgradeEffect(kind, level) + "</color>";
             if (cost == null)
             {
                 text += "   <color=#80e080>maxed</color>";
             }
             else
             {
-                text += "  →  " + effect(level + 1) + "\n<color=#c8b898>Cost:</color> ";
+                text += "  →  " + UpgradeEffect(kind, level + 1) + "\n<color=#c8b898>Cost:</color> ";
                 foreach (var c in cost)
                 {
                     var hex = _world.Stockpile[c.Kind] >= c.Amount ? "#f0e0c0" : "#ff7060";
@@ -997,13 +1113,13 @@ namespace Champ.Unity
             var panel = new Rect((Screen.width - cell * count) * 0.5f - 10f, 6f, cell * count + 20f, h);
             GUI.DrawTexture(panel, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, new Color(0f, 0f, 0f, 0.55f), 0f, 6f);
 
-            var swatch = _hudStyle.fontSize * 0.8f;
+            var swatch = _hudStyle.fontSize * 1.2f;
             for (var i = 0; i < AllResources.Length; i++)
             {
                 var kind = AllResources[i];
                 var x = panel.x + 10f + cell * i;
                 GUI.DrawTexture(new Rect(x + 4f, panel.y + (h - swatch) * 0.5f, swatch, swatch),
-                    Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, ResourceColor(kind), 0f, 2f);
+                    ResourceIcon(kind), ScaleMode.ScaleToFit, true);
                 _hudStyle.normal.textColor = new Color(1f, 0.95f, 0.85f);
                 GUI.Label(new Rect(x + swatch + 10f, panel.y, cell - swatch - 10f, h), kind + " " + _world.Stockpile[kind], _hudStyle);
             }
@@ -1096,15 +1212,11 @@ namespace Champ.Unity
 
         // Labels are centred text in a wide rect, so overlaps are judged on a narrower box: roughly
         // where the words actually are.
-        static Rect LabelBox(Rect rect) =>
-            new Rect(rect.x + 90f, rect.y + 8f, rect.width - 180f, rect.height - 16f);
-
         bool Overlaps(Rect rect)
         {
-            var r = LabelBox(rect);
             for (var i = 0; i < _placedLabels.Count; i++)
             {
-                if (r.Overlaps(LabelBox(_placedLabels[i])))
+                if (rect.Overlaps(_placedLabels[i]))
                     return true;
             }
 

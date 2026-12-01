@@ -199,9 +199,9 @@ namespace Champ.Sim
                     }
                     else
                     {
-                        monster.Health -= Balance.HeroAttackDamage;
+                        monster.Health -= HeroDamage;
                         monster.SinceHurt = 0f;
-                        _hits.Add(new Hit(monster.Position, Balance.HeroAttackDamage, onHero: false));
+                        _hits.Add(new Hit(monster.Position, HeroDamage, onHero: false));
                     }
 
                     // Struck from out of its sight still sets the whole camp on him.
@@ -219,9 +219,9 @@ namespace Champ.Sim
                 }
                 else
                 {
-                    lair.Health = MathF.Max(0f, lair.Health - Balance.HeroAttackDamage);
+                    lair.Health = MathF.Max(0f, lair.Health - HeroDamage);
                     lair.SinceHurt = 0f;
-                    _hits.Add(new Hit(lair.Position, Balance.HeroAttackDamage, onHero: false));
+                    _hits.Add(new Hit(lair.Position, HeroDamage, onHero: false));
                 }
 
                 Alert(camp);
@@ -516,10 +516,14 @@ namespace Champ.Sim
             _hits.Add(new Hit(minion.Position, amount, onHero: false, onMinion: true));
         }
 
+        // The hero's swing, sharpened by the sword upgrade.
+        float HeroDamage => Balance.HeroDamageAt(UpgradeLevel(UpgradeKind.HeroSword));
+
         void HurtHero(float amount)
         {
             if (Invulnerable || HeroDead)
                 return;
+            amount *= Balance.HeroArmourAt(UpgradeLevel(UpgradeKind.HeroArmour));
             HeroHealth -= amount;
             SinceHurt = 0f;
             _hits.Add(new Hit(Hero, amount, onHero: true));
