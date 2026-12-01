@@ -152,7 +152,7 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
     it: weapons turn the pick into a sword (steel, then a red crossguard and longer blade, then
     gold-hilted); armour swaps the cap for a helmet, then adds pauldrons and a breastplate, then
     full plate with a red plume. Bearers keep their lantern but show the armour.
-11. 🔶 **More upgrades** in the same throne menu, now split into two tabs, **Minions** and
+11. ✅ **More upgrades** in the same throne menu, now split into two tabs, **Minions** and
     **Hero**, switched with **Tab** or by clicking a heading; the number keys (or the Buy buttons)
     buy within the open tab:
     - **Faster mining** (3 levels, 30n Wood + 20n Stone): each minion gathers 0.25 → 0.33 →
