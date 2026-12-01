@@ -1,3 +1,5 @@
+using System;
+
 namespace Champ.Sim
 {
     /// <summary>
@@ -177,6 +179,26 @@ namespace Champ.Sim
 
         static ResourceCost[] Cost(ResourceKind a, int amountA, ResourceKind b, int amountB) =>
             new[] { new ResourceCost(a, amountA), new ResourceCost(b, amountB) };
+
+        // ---- Formations ----
+
+        /// <summary>Damage multiplier for minions of a wave marching in a Wedge.</summary>
+        public const float WedgeDamageBonus = 1.25f;
+
+        /// <summary>The share of every blow a bearer in a Ring still takes.</summary>
+        public const float RingBearerArmour = 0.5f;
+
+        /// <summary>
+        /// The price of researching <paramref name="formation"/>. The design pays for formations
+        /// with the wilds' rare resources, which arrive in step 13; gold and iron stand in until
+        /// then.
+        /// </summary>
+        public static ResourceCost[] FormationCost(Formation formation) => formation switch
+        {
+            Formation.Wedge => Cost(ResourceKind.Gold, 40, ResourceKind.Iron, 40),
+            Formation.Ring => Cost(ResourceKind.Gold, 60, ResourceKind.Iron, 40),
+            _ => Array.Empty<ResourceCost>(),
+        };
 
         // ---- Lairs ----
 

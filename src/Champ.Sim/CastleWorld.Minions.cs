@@ -149,17 +149,23 @@ namespace Champ.Sim
         void SendWave(int lane)
         {
             var wave = new Wave(lane, UpgradeLevel(UpgradeKind.Weapons), UpgradeLevel(UpgradeKind.Armour),
-                UpgradeLevel(UpgradeKind.Mining));
+                UpgradeLevel(UpgradeKind.Mining), ChosenFormation);
             var bearers = Balance.WaveBearersAt(UpgradeLevel(UpgradeKind.Lights));
             var start = LaneStart(lane);
             var size = WaveSizeFor(lane);
+            var isBearer = new bool[size];
+            for (var i = 0; i < size; i++)
+                isBearer[i] = IsBearer(i, size, bearers);
+            var slots = FormationSlots(wave.Formation, isBearer);
             for (var i = 0; i < size; i++)
             {
-                var minion = new Minion(wave, i, Balance.MinionMaxHealth, IsBearer(i, size, bearers))
+                var minion = new Minion(wave, i, Balance.MinionMaxHealth, isBearer[i])
                 {
-                    // Single file: each one sets out a step behind the one before.
-                    Along = -i * Balance.MinionSpacing,
-                    Position = start,
+                    // Each takes its place in the formation; those behind the front wait at the
+                    // gate until the march reaches them, so the shape forms as it sets out.
+                    Along = slots[i].Along,
+                    Lateral = slots[i].Lateral,
+                    Position = start + LaneSide(lane) * slots[i].Lateral,
                 };
                 minion.Spot = GatherSpot(lane, _sent[lane]++);
                 wave.MinionList.Add(minion);
@@ -201,7 +207,8 @@ namespace Champ.Sim
                     var start = LaneStart(lane);
                     var end = Objectives[lane].Center;
                     var length = (end - start).Length;
-                    var onLine = start + (end - start) * (Math.Clamp(m.Along, 0f, length) / length);
+                    var side = LaneSide(lane) * m.Lateral;
+                    var onLine = start + (end - start) * (Math.Clamp(m.Along, 0f, length) / length) + side;
                     var back = onLine - m.Position;
                     var stride = Balance.MinionSpeed * dt;
                     if (back.Length > stride)
@@ -211,7 +218,7 @@ namespace Champ.Sim
                     }
 
                     m.Along += stride;
-                    m.Position = start + (end - start) * (Math.Clamp(m.Along, 0f, length) / length);
+                    m.Position = start + (end - start) * (Math.Clamp(m.Along, 0f, length) / length) + side;
                     if (m.Along >= length - ArriveDistance)
                         m.State = MinionState.Settling;
                     break;
@@ -299,7 +306,8 @@ namespace Champ.Sim
             if (m.AttackCooldown > 0f)
                 return;
             m.AttackCooldown = Balance.MinionAttackInterval;
-            var damage = Balance.MinionDamageAt(m.Wave.WeaponLevel);
+            var damage = Balance.MinionDamageAt(m.Wave.WeaponLevel) *
+                         (m.Wave.Formation == Formation.Wedge ? Balance.WedgeDamageBonus : 1f);
             foe.Health -= damage;
             foe.SinceHurt = 0f;
             _hits.Add(new Hit(foe.Position, damage, onHero: false, byMinion: true));
@@ -329,6 +337,13 @@ namespace Champ.Sim
             }
 
             return false;
+        }
+
+        /// <summary>The unit vector across <paramref name="lane"/>, to the left of the way out.</summary>
+        Vec2 LaneSide(int lane)
+        {
+            var dir = Objectives[lane].Center.Normalized();
+            return new Vec2(-dir.Y, dir.X);
         }
 
         /// <summary>How far short of the objective's centre a marching minion peels off to its spot.</summary>

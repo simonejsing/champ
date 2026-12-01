@@ -41,6 +41,9 @@ namespace Champ.Sim
         /// <summary>Distance walked along the lane; negative while still waiting its turn to set out.</summary>
         internal float Along { get; set; }
 
+        /// <summary>Metres to the side of the lane's line it marches, for its place in the formation.</summary>
+        internal float Lateral { get; set; }
+
         /// <summary>Where round the objective it works.</summary>
         internal Vec2 Spot { get; set; }
 
@@ -90,9 +93,14 @@ namespace Champ.Sim
         /// <summary>Mining level the castle had bought when it set out.</summary>
         public int MiningLevel { get; }
 
-        public Wave(int lane, int weaponLevel = 0, int armourLevel = 0, int miningLevel = 0)
+        /// <summary>The formation it marches in, chosen in the castle when it set out.</summary>
+        public Formation Formation { get; }
+
+        public Wave(int lane, int weaponLevel = 0, int armourLevel = 0, int miningLevel = 0,
+            Formation formation = Formation.Line)
         {
             Lane = lane;
+            Formation = formation;
             WeaponLevel = weaponLevel;
             ArmourLevel = armourLevel;
             MiningLevel = miningLevel;

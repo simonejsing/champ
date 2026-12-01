@@ -169,7 +169,18 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
     markers pointing the way to each objective are icons of its resource (log, boulder, ingot,
     nugget) instead of names, framed in the lane's state colour (blue locked, red guarded, green
     secured) with the distance under them off screen. The stockpile counts use the same icons.
-12. ⬜ **Formations:** research Wedge and Ring, pick one in the castle.
+12. ✅ **Formations.** A third tab in the throne menu, **Formations**. Line is known from the
+    start; Wedge (40 Gold + 40 Iron) and Ring (60 Gold + 40 Iron) are researched once each, then
+    chosen with the same key or button. Researching does not choose; only waves sent after choosing
+    march in the new shape. Bearers take the sheltered places, and every shape stays inside the
+    lane's width.
+    - **Line:** single file, bearers in the middle (as before).
+    - **Wedge:** a V, its tip leading, the bearers down the middle inside it. Its minions hit 25%
+      harder.
+    - **Ring:** the rest in a circle, the bearers side by side in its middle. The bearers take half
+      of every blow.
+    The design pays for formations with the wilds' rare resources; gold and iron stand in until
+    those arrive in step 13 (`Balance.FormationCost`).
 
 ### Wilds and boss
 13. ⬜ **Rare resources in the wilds,** guarded by trolls.

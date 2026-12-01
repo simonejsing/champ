@@ -440,11 +440,16 @@ namespace Champ.Unity
             {
                 if (Input.GetKeyDown(KeyCode.Tab))
                     _menuTab = (_menuTab + 1) % MenuTabs.Length;
-                var rows = MenuTabs[_menuTab].Rows;
-                for (var i = 0; i < rows.Length; i++)
+                var tab = MenuTabs[_menuTab];
+                for (var i = 0; i < tab.Count; i++)
                 {
                     if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i))
-                        _world.Buy(rows[i]);
+                    {
+                        if (tab.Formations != null)
+                            ResearchOrChoose(tab.Formations[i]);
+                        else
+                            _world.Buy(tab.Rows[i]);
+                    }
                 }
                 x = 0f;
                 y = 0f;
@@ -885,6 +890,11 @@ namespace Champ.Unity
             public string Title;
             public string Note;
             public UpgradeKind[] Rows;
+
+            /// <summary>Set on the formations tab, in place of Rows.</summary>
+            public Formation[] Formations;
+
+            public int Count => Formations?.Length ?? Rows.Length;
         }
 
         static readonly MenuTab[] MenuTabs =
@@ -901,7 +911,56 @@ namespace Champ.Unity
                 Note = "Works at once.",
                 Rows = new[] { UpgradeKind.HeroSword, UpgradeKind.HeroArmour },
             },
+            new MenuTab
+            {
+                Title = "Formations",
+                Note = "Research once, then choose one. Only waves sent after carry it.",
+                Formations = new[] { Formation.Line, Formation.Wedge, Formation.Ring },
+            },
         };
+
+        // A researched formation is chosen; an unresearched one is researched, if affordable.
+        void ResearchOrChoose(Formation f)
+        {
+            if (_world.Researched(f))
+                _world.Choose(f);
+            else
+                _world.Research(f);
+        }
+
+        static string FormationEffect(Formation f) => f switch
+        {
+            Formation.Wedge => "A V, bearers inside it; hits " + ((Balance.WedgeDamageBonus - 1f) * 100f).ToString("0") + "% harder",
+            Formation.Ring => "A ring round the bearers; they take " + (Balance.RingBearerArmour * 100f).ToString("0") + "% of every blow",
+            _ => "Single file, bearers in the middle",
+        };
+
+        void FormationRow(Rect r, Formation f, string key)
+        {
+            var researched = _world.Researched(f);
+            var chosen = _world.ChosenFormation == f;
+            var text = "<b>[" + key + "] " + f + "</b>   <color=#c8b898>" + FormationEffect(f) + "</color>";
+            if (chosen)
+            {
+                text += "\n<color=#80e080>In use</color>";
+            }
+            else if (!researched)
+            {
+                text += "\n<color=#c8b898>Research:</color> ";
+                foreach (var c in Balance.FormationCost(f))
+                {
+                    var hex = _world.Stockpile[c.Kind] >= c.Amount ? "#f0e0c0" : "#ff7060";
+                    text += "<color=" + hex + ">" + c.Amount + " " + c.Kind + "</color>   ";
+                }
+            }
+
+            GUI.Label(new Rect(r.x, r.y, r.width - 110f, r.height), text, _menuStyle);
+            GUI.enabled = researched ? !chosen : _world.CanResearch(f);
+            var button = chosen ? "In use" : researched ? "Choose" : "Research";
+            if (GUI.Button(new Rect(r.xMax - 100f, r.y + r.height * 0.2f, 100f, r.height * 0.6f), button))
+                ResearchOrChoose(f);
+            GUI.enabled = true;
+        }
 
         int _menuTab;
         GUIStyle _tabStyle;
@@ -942,7 +1001,7 @@ namespace Champ.Unity
             // Sized for the longest tab, so switching tabs never resizes the panel.
             var longest = 0;
             foreach (var t in MenuTabs)
-                longest = Mathf.Max(longest, t.Rows.Length);
+                longest = Mathf.Max(longest, t.Count);
             var row = font * 3.4f;
             var gap = font * 0.6f;
             var w = Mathf.Min(Screen.width - 40f, font * 46f);
@@ -969,16 +1028,20 @@ namespace Champ.Unity
             GUI.Label(new Rect(panel.x + 16f, y, w - 32f, font * 1.6f), "<color=#c8b898><i>" + tab.Note + "</i></color>", _menuStyle);
             y += font * 2f;
 
-            for (var i = 0; i < tab.Rows.Length; i++)
+            for (var i = 0; i < tab.Count; i++)
             {
                 var r = new Rect(panel.x + 16f, y, w - 32f, row);
                 GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, new Color(1f, 0.9f, 0.7f, 0.06f), 0f, 4f);
-                UpgradeRow(new Rect(r.x + 10f, r.y, r.width - 20f, r.height), tab.Rows[i], (i + 1).ToString());
+                var inner = new Rect(r.x + 10f, r.y, r.width - 20f, r.height);
+                if (tab.Formations != null)
+                    FormationRow(inner, tab.Formations[i], (i + 1).ToString());
+                else
+                    UpgradeRow(inner, tab.Rows[i], (i + 1).ToString());
                 y += row + gap;
             }
 
             GUI.Label(new Rect(panel.x, panel.yMax - font * 2.2f, w, font * 1.8f),
-                "<color=#c8b898>Tab switch tabs    1-" + tab.Rows.Length + " buy    Esc or E close</color>", _menuTitleStyle);
+                "<color=#c8b898>Tab switch tabs    1-" + tab.Count + " buy    Esc or E close</color>", _menuTitleStyle);
         }
 
         void UpgradeRow(Rect r, UpgradeKind kind, string key)
