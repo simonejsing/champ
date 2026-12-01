@@ -141,7 +141,7 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
    announcement says so, and the objective's label reads "(secured)" in green.
 
 ### Castle economy
-10. 🔶 **Upgrade menu in the throne room: weapons and armour.** A throne stands at the back of
+10. ✅ **Upgrade menu in the throne room: weapons and armour.** A throne stands at the back of
     the throne room (north of the dais), solid, with a torch either side. Standing within 1.5 m of
     it shows "Press E for upgrades"; E opens the menu, Esc or E closes it (Esc no longer quits
     while it is open), and walking away closes it.
