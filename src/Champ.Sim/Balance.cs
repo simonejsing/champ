@@ -172,10 +172,9 @@ namespace Champ.Sim
         };
 
         /// <summary>
-        /// The price of level <paramref name="level"/> (1-based), after the design: wood and stone
-        /// for the basic upgrade (mining), iron for weapons and armour, gold for lights and bigger
-        /// waves -- and the top level of each also takes a rare resource from the wilds
-        /// (<see cref="TopTierRare"/>).
+        /// The price of level <paramref name="level"/> (1-based): early levels in the first lanes'
+        /// wood and stone, later ones in iron and gold, and the top level of each also takes a
+        /// rare resource from the wilds (<see cref="TopTierRare"/>).
         /// </summary>
         public static ResourceCost[] UpgradeCost(UpgradeKind kind, int level)
         {
@@ -189,7 +188,7 @@ namespace Champ.Sim
         }
 
         /// <summary>Rare resource every upgrade's top level adds to its price.</summary>
-        public const int TopTierRareAmount = 15;
+        public const int TopTierRareAmount = 10;
 
         /// <summary>
         /// Which rare resource an upgrade's top level takes: Moonstone for striking power and
@@ -201,35 +200,44 @@ namespace Champ.Sim
             _ => ResourceKind.Ghostcap,
         };
 
-        // Level 1's price; later levels multiply it by UpgradeLevelScale. A secured lane earns some
-        // 110 a minute, so the whole tree is a long-term goal rather than a few minutes' income.
-        static ResourceCost[] BasicUpgradeCost(UpgradeKind kind, int level)
+        // Each level's own price, in what the lanes yield in the order they open: the Forest's wood,
+        // then the Quarry's stone, then iron and gold. So the first level of the hero's sword and
+        // armour and of faster mining takes wood alone, the next few wood and stone, and only the
+        // later ones wait on the Iron Mine and the Gold Mine.
+        static ResourceCost[] BasicUpgradeCost(UpgradeKind kind, int level) => (kind, level) switch
         {
-            var s = UpgradeLevelScale(level);
-            return kind switch
-            {
-                UpgradeKind.Weapons => Cost(ResourceKind.Iron, 60, ResourceKind.Wood, 75, s),
-                UpgradeKind.Armour => Cost(ResourceKind.Iron, 60, ResourceKind.Stone, 75, s),
-                UpgradeKind.Mining => Cost(ResourceKind.Wood, 75, ResourceKind.Stone, 50, s),
-                UpgradeKind.Lights => Cost(ResourceKind.Gold, 75, ResourceKind.Wood, 50, s),
-                UpgradeKind.WaveSize => Cost(ResourceKind.Gold, 60, ResourceKind.Stone, 60, s),
-                UpgradeKind.HeroSword => Cost(ResourceKind.Iron, 50, ResourceKind.Wood, 50, s),
-                _ => Cost(ResourceKind.Iron, 50, ResourceKind.Stone, 50, s),
-            };
-        }
+            (UpgradeKind.HeroSword, 1) => Cost(ResourceKind.Wood, 40),
+            (UpgradeKind.HeroSword, 2) => Cost(ResourceKind.Wood, 60, ResourceKind.Stone, 40),
+            (UpgradeKind.HeroSword, _) => Cost(ResourceKind.Iron, 80, ResourceKind.Stone, 40),
 
-        /// <summary>How many times level 1's price level <paramref name="level"/> costs: 1, 2.5, 5.</summary>
-        public static float UpgradeLevelScale(int level) => level switch
-        {
-            1 => 1f,
-            2 => 2.5f,
-            _ => 5f,
+            (UpgradeKind.HeroArmour, 1) => Cost(ResourceKind.Wood, 40),
+            (UpgradeKind.HeroArmour, 2) => Cost(ResourceKind.Wood, 40, ResourceKind.Stone, 60),
+            (UpgradeKind.HeroArmour, _) => Cost(ResourceKind.Iron, 80, ResourceKind.Wood, 40),
+
+            (UpgradeKind.Mining, 1) => Cost(ResourceKind.Wood, 50),
+            (UpgradeKind.Mining, 2) => Cost(ResourceKind.Wood, 50, ResourceKind.Stone, 50),
+            (UpgradeKind.Mining, _) => Cost(ResourceKind.Stone, 70, ResourceKind.Iron, 50),
+
+            (UpgradeKind.Weapons, 1) => Cost(ResourceKind.Wood, 40, ResourceKind.Stone, 30),
+            (UpgradeKind.Weapons, 2) => Cost(ResourceKind.Iron, 50, ResourceKind.Wood, 40),
+            (UpgradeKind.Weapons, _) => Cost(ResourceKind.Iron, 60, ResourceKind.Gold, 40),
+
+            (UpgradeKind.Armour, 1) => Cost(ResourceKind.Stone, 40, ResourceKind.Wood, 30),
+            (UpgradeKind.Armour, 2) => Cost(ResourceKind.Iron, 50, ResourceKind.Stone, 40),
+            (UpgradeKind.Armour, _) => Cost(ResourceKind.Iron, 60, ResourceKind.Gold, 40),
+
+            (UpgradeKind.WaveSize, 1) => Cost(ResourceKind.Wood, 50, ResourceKind.Stone, 40),
+            (UpgradeKind.WaveSize, 2) => Cost(ResourceKind.Gold, 50, ResourceKind.Stone, 50),
+            (UpgradeKind.WaveSize, _) => Cost(ResourceKind.Gold, 70, ResourceKind.Iron, 50),
+
+            (UpgradeKind.Lights, 1) => Cost(ResourceKind.Gold, 40, ResourceKind.Wood, 30),
+            (_, _) => Cost(ResourceKind.Gold, 60, ResourceKind.Stone, 40),
         };
 
-        static ResourceCost[] Cost(ResourceKind a, int amountA, ResourceKind b, int amountB, float scale = 1f) =>
-            new[] { new ResourceCost(a, RoundToFive(amountA * scale)), new ResourceCost(b, RoundToFive(amountB * scale)) };
+        static ResourceCost[] Cost(ResourceKind a, int amountA) => new[] { new ResourceCost(a, amountA) };
 
-        static int RoundToFive(float amount) => (int)MathF.Round(amount / 5f) * 5;
+        static ResourceCost[] Cost(ResourceKind a, int amountA, ResourceKind b, int amountB) =>
+            new[] { new ResourceCost(a, amountA), new ResourceCost(b, amountB) };
 
         // ---- Formations ----
 
@@ -252,14 +260,14 @@ namespace Champ.Sim
         /// </summary>
         public static ResourceCost[] FormationCost(Formation formation) => formation switch
         {
-            Formation.Wedge => Cost(ResourceKind.Moonstone, 25, ResourceKind.Gold, 30),
-            Formation.Ring => Cost(ResourceKind.Ghostcap, 25, ResourceKind.Gold, 30),
+            Formation.Wedge => Cost(ResourceKind.Moonstone, 15, ResourceKind.Gold, 30),
+            Formation.Ring => Cost(ResourceKind.Ghostcap, 15, ResourceKind.Gold, 30),
             _ => Array.Empty<ResourceCost>(),
         };
 
         // ---- The Gloam ----
 
-        public const float GloamMaxHealth = 2400f;
+        public const float GloamMaxHealth = 2000f;
 
         /// <summary>Half the side of its body: huge.</summary>
         public const float GloamHalf = 1.4f;
@@ -304,8 +312,8 @@ namespace Champ.Sim
         // ---- Lairs ----
 
         /// <summary>Lair health: a wolf den's, then an objective guard's.</summary>
-        public const float HalfwayLairHealth = 400f;
-        public const float GuardLairHealth = 700f;
+        public const float HalfwayLairHealth = 250f;
+        public const float GuardLairHealth = 450f;
 
         /// <summary>
         /// Seconds a cleared camp waits before coming back, while its lair stands. Long enough that
@@ -316,7 +324,7 @@ namespace Champ.Sim
         public const float GuardRespawnTime = 180f;
 
         /// <summary>A wild troll camp's lair, and how long a beaten troll camp takes to come back.</summary>
-        public const float WildLairHealth = 900f;
+        public const float WildLairHealth = 600f;
         public const float WildRespawnTime = 90f;
 
         /// <summary>
@@ -326,9 +334,9 @@ namespace Champ.Sim
         /// </summary>
         public static float LaneToughness(int objective) => objective switch
         {
-            1 => 1.2f,
-            2 => 1.45f,
-            3 => 1.75f,
+            1 => 1.15f,
+            2 => 1.3f,
+            3 => 1.5f,
             _ => 1f,
         };
 

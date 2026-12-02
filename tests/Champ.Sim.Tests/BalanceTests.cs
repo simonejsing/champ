@@ -46,7 +46,7 @@ public class BalanceTests
     }
 
     [Fact]
-    public void Each_upgrade_level_costs_more_than_the_last_and_steeper_each_time()
+    public void Each_upgrade_level_costs_more_than_the_last()
     {
         foreach (UpgradeKind kind in Enum.GetValues(typeof(UpgradeKind)))
         {
@@ -55,10 +55,31 @@ public class BalanceTests
                 .ToArray();
             for (var l = 1; l < prices.Length; l++)
                 Assert.True(prices[l] > prices[l - 1], kind + " level " + (l + 1));
-            for (var l = 2; l < prices.Length; l++)
-                Assert.True(prices[l] - prices[l - 1] > prices[l - 1] - prices[l - 2], kind + " is not steepening");
-            Assert.All(Balance.UpgradeCost(kind, 1), c => Assert.Equal(0, c.Amount % 5));
         }
+    }
+
+    [Fact]
+    public void Before_the_Iron_Mine_opens_wood_and_stone_already_buy_upgrades()
+    {
+        var woodOnly = 0;
+        var woodAndStone = 0;
+        foreach (UpgradeKind kind in Enum.GetValues(typeof(UpgradeKind)))
+        {
+            for (var l = 1; l <= Balance.UpgradeMax(kind); l++)
+            {
+                var kinds = Balance.UpgradeCost(kind, l).Select(c => c.Kind).Distinct().ToArray();
+                if (kinds.All(k => k == ResourceKind.Wood))
+                    woodOnly++;
+                else if (kinds.All(k => k is ResourceKind.Wood or ResourceKind.Stone))
+                    woodAndStone++;
+            }
+        }
+
+        Assert.True(woodOnly >= 3, "upgrades for wood alone: " + woodOnly);
+        Assert.True(woodAndStone >= 3, "upgrades for wood and stone: " + woodAndStone);
+        // The Forest alone pays for a first step on the hero's sword and armour.
+        Assert.All(new[] { UpgradeKind.HeroSword, UpgradeKind.HeroArmour },
+            k => Assert.All(Balance.UpgradeCost(k, 1), c => Assert.Equal(ResourceKind.Wood, c.Kind)));
     }
 
     [Fact]

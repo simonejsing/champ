@@ -20,18 +20,16 @@ static class Program
 
     static void Main(string[] args)
     {
-        if (args.Length > 0 && args[0] == "speed")
+        if (args.Length > 0 && args[0] == "game")
         {
-            var w = NewWorld();
-            Discover(w, 0);
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            Run(w, 60f);
-            Console.WriteLine($"one minute of one lane: {clock.ElapsedMilliseconds} ms");
+            Playthrough.Trace = args.Length > 1 && args[1] == "trace";
+            WholeGame();
             return;
         }
 
         Console.WriteLine("# Champ pacing report");
         Console.WriteLine();
+        WholeGame();
         var secured = LaneIncome();
         HeroGathering();
         Fights();
@@ -39,6 +37,35 @@ static class Program
         UpgradeBudget(secured);
         Gloam();
     }
+
+    // ---- A whole game ----
+
+    // The bot plays from the start to the Gloam's death; see Playthrough.
+    static void WholeGame()
+    {
+        var bot = new Playthrough();
+        bot.Play();
+        var w = bot.World;
+        Console.WriteLine($"## A whole game: {(bot.Won ? "won" : "NOT won")} in {Clock(bot.Seconds)}");
+        Console.WriteLine();
+        Console.WriteLine($"A brisk bot that never wanders; a person's first game takes longer. Hero deaths {bot.Deaths}, retreats to heal {bot.Retreats}, waves sent {w.WavesSent}.");
+        Console.WriteLine();
+        Console.WriteLine("| Time | What |");
+        Console.WriteLine("|---|---|");
+        foreach (var (at, what) in bot.Log)
+            Console.WriteLine($"| {Clock(at)} | {what} |");
+        Console.WriteLine();
+        var levels = string.Join(", ", Enum.GetValues(typeof(UpgradeKind)).Cast<UpgradeKind>()
+            .Select(k => $"{k} {w.UpgradeLevel(k)}/{Balance.UpgradeMax(k)}"));
+        Console.WriteLine("Upgrades at the end: " + levels + ".");
+        var gathered = string.Join(", ", Enum.GetValues(typeof(ResourceKind)).Cast<ResourceKind>()
+            .Select(k => $"{w.Gathered[k]} {k}"));
+        Console.WriteLine();
+        Console.WriteLine("Gathered in all: " + gathered + ".");
+        Console.WriteLine();
+    }
+
+    static string Clock(float seconds) => $"{(int)(seconds / 60f)}:{(int)(seconds % 60f):00}";
 
     // ---- Lanes ----
 

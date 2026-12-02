@@ -22,8 +22,9 @@ checklist; feedback comes from playing, not from reviewing code.
 | North | Gold Mine | Gold | Hardest lane |
 | Wilds | Scattered spots | Moonstone, Ghostcap | Rare; guarded by tougher monsters |
 
-Wood and stone pay for basic upgrades, iron for weapons and armour, gold for light bearers and
-bigger waves. The rare resources pay for formations and top-tier upgrades.
+Upgrades are priced in the order the lanes open: wood alone buys the first steps (the hero's
+sword and armour, faster mining), wood and stone the next, and iron and gold the later levels.
+The rare resources pay for formations and top-tier upgrades.
 
 ### Monsters
 Monsters get stronger the further they are from the castle.
@@ -273,6 +274,22 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
         until sword and armour were at level 3.
       - **Rallied minions hit the Gloam twice as hard.** Every wave together, unupgraded, did
         about 4 damage a second, so bringing them barely mattered.
+    - **Second pass: a ten-minute game.** The pacing report now opens with a bot that plays a
+      whole game in the sim (`dotnet run -c Release --project tools/Champ.Pacing -- game` runs just
+      that): lanes in order, home to the throne after each to heal and buy, the wilds for rare
+      resources, then the Gloam. It walks at the hero's speed, sidesteps boar charges and the
+      Gloam's slams and lunges, and falls back home when badly hurt. It started at well over half
+      an hour, stuck at camps it could not beat without an upgrade it could not yet afford. It now
+      wins in about 8 minutes; a person exploring and reading the menus should take about 10.
+      - **Upgrades follow the lanes:** each level has its own price in what the lanes yield in the
+        order they open. The first level of the hero's sword and armour and of faster mining costs
+        wood alone; minion weapons, armour and bigger waves start at wood and stone, as do the
+        second levels of sword, armour and mining; only later levels need iron and gold.
+      - **Lanes harden less:** 1.15x, 1.3x and 1.5x past the Forest (were 1.2x, 1.45x and 1.75x).
+      - **Lairs fall faster:** wolf dens 250 health (were 400), guards 450 (700), wild camps 600
+        (900).
+      - **Less rare resource:** 10 for each top level (was 15), 15 to research a formation (25).
+      - **The Gloam** has 2000 health (was 2400).
 
 ### Menus and clarity
 19. ⬜ **Pause menu and settings.** **Esc** opens a pause menu instead of quitting outright (one
@@ -305,14 +322,6 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
     to the keep instead of it being credited at once? Hauling makes long lanes cost something and
     lets raiders ambush loaded waves, but it slows the economy and needs rebalancing. Try it behind
     a debug switch, measure it with the pacing report, play it, then keep it or drop it.
-
-### Release
-26. ⬜ **Controller support.** Move, attack, gather and recall on a gamepad. The throne menu, pause
-    menu and victory screen work with the d-pad and face buttons. The controls hint switches to
-    button names when a pad is in use.
-27. ⬜ **A release build.** A proper product and company name (the player currently saves under
-    "DefaultCompany/Champ.Unity"), an icon, a version number shown on the title screen, and a script
-    that builds and zips the game for sharing. The README gets a short how-to-play.
 
 ## Testing
 - Logic tests: `dotnet test tests/Champ.Sim.Tests` (no Unity needed).
