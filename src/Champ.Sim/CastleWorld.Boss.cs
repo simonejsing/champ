@@ -338,6 +338,7 @@ namespace Champ.Sim
             if (!g.Alive)
             {
                 g.Attack = GloamAttack.None;
+                WonAt = GameTime;
                 // Its dark goes with it.
                 for (var i = 0; i < _torchOut.Length; i++)
                     _torchOut[i] = 0f;

@@ -87,6 +87,7 @@ namespace Champ.Sim
         void AddGain(Vec2 at, ResourceKind kind, int amount)
         {
             Stockpile.Add(kind, amount);
+            Gathered.Add(kind, amount);
             _gains.Add(new Gain(at, kind, amount));
         }
 
@@ -100,6 +101,7 @@ namespace Champ.Sim
             _hits.Clear();
             _gains.Clear();
             _announcements.Clear();
+            GameTime += dt;
             SinceSwing += dt;
             SinceHurt += dt;
             _attackCooldown -= dt;
@@ -534,6 +536,7 @@ namespace Champ.Sim
             if (HeroHealth <= 0f)
             {
                 HeroHealth = 0f;
+                HeroDeaths++;
                 Respawn = Balance.HeroRespawnTime;
                 Recall = null;
                 Gather = null;

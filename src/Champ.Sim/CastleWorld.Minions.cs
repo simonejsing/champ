@@ -176,6 +176,8 @@ namespace Champ.Sim
 
             wave.BearerCount = Math.Max(1, ordinal);
             _waves.Add(wave);
+            WavesSent++;
+            MinionsSent += size;
         }
 
         void TickMinion(Minion m, float dt)

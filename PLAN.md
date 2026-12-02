@@ -230,7 +230,13 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
     hero, and a snuff that reaches a post puts that lantern out for good: keep the fight away
     from your lights. When the fight ends (slain, or reset because the hero left) the waves walk
     back the way they came, onto their lanes, and work again ("The waves go back to work").
-16. ⬜ **Victory screen and restart.**
+16. 🔶 **Victory screen and restart.** Three seconds after the Gloam falls (its toast, the
+    braziers coming back), the world holds still under a deep blue veil: **Victory** -- "The Gloam
+    is slain, and the night lifts from the wilds" -- and how the game went: time taken, waves and
+    minions sent, lanes secured, lairs razed, upgrades bought, times the hero fell, and everything
+    gathered (icon and count, spending not taken off). **R** (or Enter, or the button) plays again
+    from scratch by reloading the scene; **Esc** quits. Debug **F5** slays the Gloam on the spot,
+    to reach the screen quickly.
 
 ### Polish
 17. ⬜ **Art pass:** pixel sprites, damage numbers, sound.

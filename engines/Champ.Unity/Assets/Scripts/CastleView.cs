@@ -1,6 +1,7 @@
 using Champ.Sim;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 
 namespace Champ.Unity
 {
@@ -9,10 +10,28 @@ namespace Champ.Unity
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
         {
+            // A restart reloads the scene, which takes every object built at runtime with it;
+            // the view has to come back with each load, not just the first.
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+            EnsureView();
+        }
+
+        static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => EnsureView();
+
+        static void EnsureView()
+        {
             if (FindObjectOfType<CastleView>() != null)
                 return;
             var go = new GameObject("CastleView");
             go.AddComponent<CastleView>();
+        }
+
+        // A fresh game: the scene reloaded from scratch, the view rebuilding a new world in Start.
+        static void Restart()
+        {
+            Time.timeScale = 1f;
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }
 
         const float WallHeight = 2.2f;
@@ -611,6 +630,25 @@ namespace Champ.Unity
 
         void Update()
         {
+            // The Gloam slain: a few seconds of the world going on (its toast, the braziers coming
+            // back) and then the victory screen, with the world held still behind it.
+            if (!_victory && _world.WonAt is float wonAt && _world.GameTime - wonAt >= VictoryDelay)
+            {
+                _victory = true;
+                _victoryShownAt = Time.unscaledTime;
+                _menuOpen = false;
+                Time.timeScale = 1f;
+            }
+
+            if (_victory)
+            {
+                if (Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.Return))
+                    Restart();
+                else if (Input.GetKeyDown(KeyCode.Escape))
+                    Quit();
+                return;
+            }
+
             var x = 0f;
             var y = 0f;
             if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) x -= 1f;
@@ -663,6 +701,8 @@ namespace Champ.Unity
                 Time.timeScale = Time.timeScale >= MaxSpeed ? 1f : Time.timeScale * 2f;
             if (Input.GetKeyDown(KeyCode.F3))
                 Time.timeScale = 1f;
+            if (Input.GetKeyDown(KeyCode.F5))
+                _world.DebugSlayGloam();
 
             var before = _world.Hero;
             var move = new Vec2(x, y);
@@ -955,6 +995,12 @@ namespace Champ.Unity
                 fontStyle = FontStyle.Bold,
                 fontSize = Mathf.Max(12, Screen.height / 60),
             };
+            if (_victory)
+            {
+                DrawVictory();
+                return;
+            }
+
             var hudBottom = DrawStockpile();
             var hudTop = HeroHealthRect().y;
 
@@ -1097,7 +1143,7 @@ namespace Champ.Unity
                 normal = { textColor = new Color(1f, 0.9f, 0.7f, 0.75f) },
             };
             GUI.Label(new Rect(12f, Screen.height - 40f, 900f, 30f),
-                "WASD move    Space attack    E gather (upgrades at the throne)    B recall to castle    Esc quit        debug: F1 +100 all    F2 invulnerable    F3 normal speed    F4 faster", _hintStyle);
+                "WASD move    Space attack    E gather (upgrades at the throne)    B recall to castle    Esc quit        debug: F1 +100 all    F2 invulnerable    F3 normal speed    F4 faster    F5 slay the Gloam", _hintStyle);
         }
 
         // Every camp still standing on an objective's lane, nearest the objective first -- the one
@@ -1391,6 +1437,97 @@ namespace Champ.Unity
                 Color.white);
             if (_world.Invulnerable)
                 ShadowedLabel(new Rect(rect.x, rect.y - h - 6f, rect.width, h), "INVULNERABLE", new Color(1f, 0.45f, 0.4f));
+        }
+
+        // ---- Victory ----
+
+        // Game seconds between the Gloam falling and the victory screen.
+        const float VictoryDelay = 3f;
+        bool _victory;
+        float _victoryShownAt;
+        GUIStyle _victoryTitleStyle;
+        GUIStyle _victoryRowStyle;
+        GUIStyle _victoryValueStyle;
+        static readonly Color VictoryGold = new Color(1f, 0.85f, 0.45f);
+
+        // The night lifting: a deep blue veil over the held world, the title, how the game went,
+        // and the way to play again.
+        void DrawVictory()
+        {
+            var fade = Mathf.Clamp01((Time.unscaledTime - _victoryShownAt) / 1.2f);
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture,
+                ScaleMode.StretchToFill, false, 0f, new Color(0.04f, 0.05f, 0.12f, 0.82f * fade), 0f, 0f);
+            var old = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, fade);
+
+            var unit = Mathf.Max(14f, Screen.height / 40f);
+            _victoryTitleStyle ??= new GUIStyle(_labelStyle) { fontSize = Mathf.RoundToInt(unit * 3.2f) };
+            _victoryRowStyle ??= new GUIStyle(_labelStyle) { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Normal, fontSize = Mathf.RoundToInt(unit) };
+            _victoryValueStyle ??= new GUIStyle(_labelStyle) { alignment = TextAnchor.MiddleRight, fontSize = Mathf.RoundToInt(unit) };
+
+            var y = Screen.height * 0.12f;
+            var titleH = _victoryTitleStyle.fontSize * 1.4f;
+            var labelStyle = _labelStyle;
+            _labelStyle = _victoryTitleStyle;
+            ShadowedLabel(new Rect(0f, y, Screen.width, titleH), "Victory", VictoryGold);
+            _labelStyle = labelStyle;
+            y += titleH;
+            ShadowedLabel(new Rect(0f, y, Screen.width, unit * 1.6f), "The Gloam is slain, and the night lifts from the wilds.",
+                new Color(0.85f, 0.88f, 1f));
+            y += unit * 3f;
+
+            // How it went.
+            var time = _world.WonAt ?? _world.GameTime;
+            var rows = new (string Label, string Value)[]
+            {
+                ("Time", Mathf.FloorToInt(time / 60f) + ":" + Mathf.FloorToInt(time % 60f).ToString("00")),
+                ("Waves sent", _world.WavesSent + "  (" + _world.MinionsSent + " minions)"),
+                ("Lanes secured", _world.LanesSecured + " / " + _world.Objectives.Count),
+                ("Lairs razed", _world.LairsRazed.ToString()),
+                ("Upgrades bought", _world.UpgradesBought.ToString()),
+                ("Times the hero fell", _world.HeroDeaths.ToString()),
+            };
+            var rowH = unit * 1.7f;
+            var w = Mathf.Min(Screen.width - 40f, unit * 22f);
+            var x = (Screen.width - w) * 0.5f;
+            var panel = new Rect(x - unit, y - unit * 0.6f, w + unit * 2f, rowH * (rows.Length + 2) + unit * 1.2f);
+            GUI.DrawTexture(panel, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f,
+                new Color(0f, 0f, 0f, 0.45f * fade), 0f, 10f);
+            for (var i = 0; i < rows.Length; i++)
+            {
+                var r = new Rect(x, y, w, rowH);
+                _victoryRowStyle.normal.textColor = new Color(0.8f, 0.82f, 0.9f, fade);
+                GUI.Label(r, rows[i].Label, _victoryRowStyle);
+                _victoryValueStyle.normal.textColor = new Color(1f, 0.95f, 0.85f, fade);
+                GUI.Label(r, rows[i].Value, _victoryValueStyle);
+                y += rowH;
+            }
+
+            // Everything gathered, as the stockpile shows it: icon and count.
+            _victoryRowStyle.normal.textColor = new Color(0.8f, 0.82f, 0.9f, fade);
+            GUI.Label(new Rect(x, y, w, rowH), "Gathered", _victoryRowStyle);
+            y += rowH;
+            var cell = w / AllResources.Length;
+            var icon = unit * 1.3f;
+            for (var i = 0; i < AllResources.Length; i++)
+            {
+                var kind = AllResources[i];
+                var cx = x + cell * i;
+                GUI.DrawTexture(new Rect(cx, y + (rowH - icon) * 0.5f, icon, icon), ResourceIcon(kind), ScaleMode.ScaleToFit, true);
+                _victoryRowStyle.normal.textColor = new Color(1f, 0.95f, 0.85f, fade);
+                GUI.Label(new Rect(cx + icon + 6f, y, cell - icon - 6f, rowH), _world.Gathered[kind].ToString(), _victoryRowStyle);
+            }
+
+            y = panel.yMax + unit * 1.5f;
+
+            // The way on: keys, or the buttons.
+            var bw = unit * 9f;
+            var bh = unit * 2.2f;
+            if (GUI.Button(new Rect(Screen.width * 0.5f - bw - unit * 0.5f, y, bw, bh), "Play again  (R)"))
+                Restart();
+            if (GUI.Button(new Rect(Screen.width * 0.5f + unit * 0.5f, y, bw, bh), "Quit  (Esc)"))
+                Quit();
+            GUI.color = old;
         }
 
         void DrawDeath()
