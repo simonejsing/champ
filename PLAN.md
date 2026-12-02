@@ -239,7 +239,21 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
     to reach the screen quickly.
 
 ### Polish
-17. ⬜ **Art pass:** pixel sprites, damage numbers, sound.
+17. 🔶 **Art pass:** pixel sprites, damage numbers, sound.
+    - **Props** are drawn now, not plain boxes: tree crowns, boulders, rusty iron seams, gold
+      nuggets, moonstone crystals and ghostcap mushrooms (16x16, two looks each, seen from above),
+      on lit quads that sit in the torchlight and cast shadows the shape of the drawing.
+    - **Torches and braziers** burn with a drawn flame that flickers, the light breathing with it.
+    - **Damage numbers** pop in big and settle; bigger blows print bigger, minions' smaller.
+    - **Sound**, all synthesised at start-up (`SoundSynth` in the sim, no audio files): swings,
+      blows by weight, warded clinks, the hero hurt and falling, recall, monster deaths, lairs
+      crumbling, gathering by resource (chop, pick, crystal chime, bog squelch) and minions'
+      faint patter, a horn as each wave sets out, the throne menu, upgrades and refusals,
+      announcements, and the Gloam's voice: a roar as it wakes, a rumble rising into each slam,
+      a growl and rush for the lunge, the dark drawing in for the snuff (timed to end as the
+      lights go out), its death and a fanfare for victory. A night ambience loops throughout;
+      a low drone and heartbeat swell in while the Gloam fights. Sounds fade with distance from
+      the hero. **M** mutes.
 18. ⬜ **Balance passes** from playtests. Gameplay numbers live in `src/Champ.Sim/Balance.cs`.
 
 ## Testing

@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 
 namespace Champ.Unity
 {
-    public sealed class CastleView : MonoBehaviour
+    public sealed partial class CastleView : MonoBehaviour
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -72,6 +72,10 @@ namespace Champ.Unity
         Texture2D[] _surfaceTextures;
         Material[] _groundMaterials;
         Sprite _flameSprite;
+        Sprite _torchFlameSprite;
+        Material _cutoutMaterial;
+        readonly System.Collections.Generic.Dictionary<(PropKind, int), Material> _propMaterials =
+            new System.Collections.Generic.Dictionary<(PropKind, int), Material>();
         GUIStyle _labelStyle;
         GUIStyle _hintStyle;
 
@@ -161,6 +165,7 @@ namespace Champ.Unity
             _heroRenderer = _hero.GetComponent<SpriteRenderer>();
             _heroLight = CreateHeroLight().transform;
             _swingRing = CreateSwingRing();
+            CreateAudio();
         }
 
         // ---- Combat ----
@@ -275,7 +280,8 @@ namespace Champ.Unity
                     hit.OnHero ? new Color(1f, 0.4f, 0.35f) :
                     hit.OnMinion ? new Color(1f, 0.62f, 0.3f) :
                     hit.ByMinion ? new Color(0.72f, 0.85f, 1f) :
-                    Color.white);
+                    Color.white,
+                    HitSize(hit));
             }
         }
 
@@ -606,10 +612,9 @@ namespace Champ.Unity
             flameGo.transform.SetParent(transform, false);
             flameGo.transform.position = new Vector3(at.X, TorchHeight + flame, at.Y);
             flameGo.transform.rotation = Quaternion.Euler(90f, 0f, 0f); // lie flat, facing the camera
-            flameGo.transform.localScale = new Vector3(flame, flame, 1f);
             var flameRenderer = flameGo.AddComponent<SpriteRenderer>();
-            flameRenderer.sprite = FlameSprite();
-            flameRenderer.color = new Color(1f, 0.8f, 0.35f);
+            _torchFlameSprite ??= PixelSprite(FlamePixels.CreateArgb(), FlamePixels.Width, FlamePixels.Height, flame * 1.5f);
+            flameRenderer.sprite = _torchFlameSprite;
             flameRenderer.shadowCastingMode = ShadowCastingMode.Off;
             flameRenderer.receiveShadows = false;
             _torchFlames[index] = flameRenderer;
@@ -630,6 +635,9 @@ namespace Champ.Unity
 
         void Update()
         {
+            if (Input.GetKeyDown(KeyCode.M))
+                ToggleMute();
+
             // The Gloam slain: a few seconds of the world going on (its toast, the braziers coming
             // back) and then the victory screen, with the world held still behind it.
             if (!_victory && _world.WonAt is float wonAt && _world.GameTime - wonAt >= VictoryDelay)
@@ -638,10 +646,12 @@ namespace Champ.Unity
                 _victoryShownAt = Time.unscaledTime;
                 _menuOpen = false;
                 Time.timeScale = 1f;
+                Play(SoundKind.Victory);
             }
 
             if (_victory)
             {
+                TickMusic();
                 if (Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.Return))
                     Restart();
                 else if (Input.GetKeyDown(KeyCode.Escape))
@@ -660,13 +670,22 @@ namespace Champ.Unity
             // The upgrade menu: E beside the throne opens it; Esc, E or walking away closes it.
             // While it is open the hero stands still and the number keys buy.
             if (_menuOpen && (!_world.HeroAtThrone || Input.GetKeyDown(KeyCode.E)))
+            {
                 _menuOpen = false;
+                Play(SoundKind.MenuOpen, pitch: 0.8f);
+            }
             else if (!_menuOpen && _world.HeroAtThrone && Input.GetKeyDown(KeyCode.E))
+            {
                 _menuOpen = true;
+                Play(SoundKind.MenuOpen);
+            }
             if (_menuOpen)
             {
                 if (Input.GetKeyDown(KeyCode.Tab))
+                {
                     _menuTab = (_menuTab + 1) % MenuTabs.Length;
+                    Play(SoundKind.MenuOpen, volume: 0.6f, pitch: 1.25f);
+                }
                 var tab = MenuTabs[_menuTab];
                 for (var i = 0; i < tab.Count; i++)
                 {
@@ -675,7 +694,7 @@ namespace Champ.Unity
                         if (tab.Formations != null)
                             ResearchOrChoose(tab.Formations[i]);
                         else
-                            _world.Buy(tab.Rows[i]);
+                            Buy(tab.Rows[i]);
                     }
                 }
                 x = 0f;
@@ -713,6 +732,7 @@ namespace Champ.Unity
             // boar would otherwise cover 5 m in one leap -- through the hero, or a wall.
             _frameHits.Clear();
             _frameGains.Clear();
+            var toastsBefore = _toasts.Count;
             for (var left = Time.deltaTime; left > 0f; left -= MaxStep)
             {
                 _world.Tick(Mathf.Min(left, MaxStep), move, gather, attack);
@@ -726,11 +746,20 @@ namespace Champ.Unity
             ShowCombat();
             ShowMinions();
             ShowGloam();
+            HearFrame(before, _toasts.Count > toastsBefore);
+            TickMusic();
             for (var i = 0; i < _torchLights.Length; i++)
             {
                 var lit = _world.TorchLit(i);
                 _torchLights[i].enabled = lit;
                 _torchFlames[i].enabled = lit;
+                if (!lit)
+                    continue;
+                // Flicker: the flame stretching and the light breathing with it, each torch on its
+                // own beat.
+                var flicker = Mathf.PerlinNoise(Time.time * 7f, i * 1.37f);
+                _torchLights[i].intensity = CastleWorld.TorchIntensity * (0.88f + 0.24f * flicker);
+                _torchFlames[i].transform.localScale = new Vector3(1f, 0.82f + 0.36f * flicker, 1f);
             }
 
             // Smothered by the Gloam's snuff: the hero's light all but goes out, then creeps back
@@ -776,7 +805,10 @@ namespace Champ.Unity
             public string Text;
             public Color Color;
             public float Born;
+            public float Size;
         }
+
+        GUIStyle _floatStyle;
 
         const float FloatingTextLife = 1.2f;
         readonly System.Collections.Generic.List<FloatingText> _floating = new System.Collections.Generic.List<FloatingText>();
@@ -793,8 +825,14 @@ namespace Champ.Unity
             }
         }
 
-        void AddFloating(Vector3 at, string text, Color color) =>
-            _floating.Add(new FloatingText { At = at, Text = text, Color = color, Born = Time.time });
+        void AddFloating(Vector3 at, string text, Color color, float size = 1f) =>
+            _floating.Add(new FloatingText { At = at, Text = text, Color = color, Born = Time.time, Size = size });
+
+        // Bigger blows print bigger; minions' many small ones smaller, so the hero's own stand out.
+        static float HitSize(Hit hit) =>
+            hit.Warded ? 0.9f :
+            hit.OnMinion || hit.ByMinion ? 0.8f :
+            0.95f + Mathf.Clamp(hit.Amount / 50f, 0f, 0.9f);
 
         // Application.Quit is ignored inside the Editor, so there it stops Play mode instead --
         // Escape then behaves the same whether testing in the Editor or the built player.
@@ -942,7 +980,36 @@ namespace Champ.Unity
             // Stand on the lowest ground patch, the grass, so height means height above the ground
             // around the prop; anything poking through a higher patch does so by under 0.05.
             var ground = FloorHeight - (_world.Surfaces.Count - 1) * SurfaceStep;
-            CreateBlock(prop.Box, ground, height, color, name, castsShadow: true);
+            _cutoutMaterial ??= Resources.Load<Material>("CutoutMaterial");
+            if (_cutoutMaterial == null)
+            {
+                CreateBlock(prop.Box, ground, height, color, name, castsShadow: true);
+                return;
+            }
+
+            // Its drawing, seen from above, on a flat quad held at the prop's height: lit by the
+            // torches like the ground, and casting a shadow the shape of the drawing (the material
+            // cuts out the transparent corners) rather than a square.
+            var variant = (int)(Mathf.Abs(prop.Box.CenterX * 7.3f + prop.Box.CenterY * 3.1f)) % PropPixels.Variants;
+            if (!_propMaterials.TryGetValue((prop.Kind, variant), out var material))
+            {
+                var texture = CreateTexture(PropPixels.CreateArgb(prop.Kind, variant), PropPixels.Size, PropPixels.Size, TextureWrapMode.Clamp);
+                material = new Material(_cutoutMaterial) { mainTexture = texture };
+                _propMaterials.Add((prop.Kind, variant), material);
+            }
+
+            var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            go.name = name;
+            Destroy(go.GetComponent<Collider>());
+            go.transform.SetParent(transform, false);
+            go.transform.position = new Vector3(prop.Box.CenterX, ground + height, prop.Box.CenterY);
+            go.transform.rotation = Quaternion.Euler(90f, 0f, 0f); // lie flat, facing up, like the sprites
+            // A little larger than the box it blocks with, as the creatures' sprites are.
+            go.transform.localScale = new Vector3(prop.Box.W * 1.2f, prop.Box.H * 1.2f, 1f);
+            var renderer = go.GetComponent<Renderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.On;
+            renderer.receiveShadows = true;
         }
 
         GUIStyle _distanceStyle;
@@ -1143,7 +1210,7 @@ namespace Champ.Unity
                 normal = { textColor = new Color(1f, 0.9f, 0.7f, 0.75f) },
             };
             GUI.Label(new Rect(12f, Screen.height - 40f, 900f, 30f),
-                "WASD move    Space attack    E gather (upgrades at the throne)    B recall to castle    Esc quit        debug: F1 +100 all    F2 invulnerable    F3 normal speed    F4 faster    F5 slay the Gloam", _hintStyle);
+                "WASD move    Space attack    E gather (upgrades at the throne)    B recall to castle    Esc quit        debug: F1 +100 all    F2 invulnerable    F3 normal speed    F4 faster    F5 slay the Gloam    M mute", _hintStyle);
         }
 
         // Every camp still standing on an objective's lane, nearest the objective first -- the one
@@ -1211,11 +1278,11 @@ namespace Champ.Unity
         // A researched formation is chosen; an unresearched one is researched, if affordable.
         void ResearchOrChoose(Formation f)
         {
-            if (_world.Researched(f))
-                _world.Choose(f);
-            else
-                _world.Research(f);
+            var done = _world.Researched(f) ? _world.Choose(f) : _world.Research(f);
+            Play(done ? SoundKind.Upgrade : SoundKind.Denied);
         }
+
+        void Buy(UpgradeKind kind) => Play(_world.Buy(kind) ? SoundKind.Upgrade : SoundKind.Denied);
 
         static string FormationEffect(Formation f) => f switch
         {
@@ -1356,7 +1423,7 @@ namespace Champ.Unity
             GUI.Label(new Rect(r.x, r.y, r.width - 110f, r.height), text, _menuStyle);
             GUI.enabled = _world.CanBuy(kind);
             if (GUI.Button(new Rect(r.xMax - 100f, r.y + r.height * 0.2f, 100f, r.height * 0.6f), cost == null ? "Maxed" : "Buy"))
-                _world.Buy(kind);
+                Buy(kind);
             GUI.enabled = true;
         }
 
@@ -1640,7 +1707,15 @@ namespace Champ.Unity
                 var y = Screen.height - sp.y - Screen.height / 25f - t * Screen.height / 12f;
                 var color = f.Color;
                 color.a = t < 0.5f ? 1f : 1f - (t - 0.5f) * 2f;
-                ShadowedLabel(new Rect(sp.x - 100f, y - 15f, 200f, 30f), f.Text, color);
+                // Pops in big and settles to its size over the first tenth of its life.
+                var pop = t < 0.1f ? Mathf.Lerp(1.7f, 1f, t / 0.1f) : 1f;
+                _floatStyle ??= new GUIStyle(_labelStyle);
+                _floatStyle.fontSize = Mathf.Max(8, Mathf.RoundToInt(_labelStyle.fontSize * f.Size * pop));
+                var h = _floatStyle.fontSize * 1.6f;
+                var plain = _labelStyle;
+                _labelStyle = _floatStyle;
+                ShadowedLabel(new Rect(sp.x - 150f, y - h * 0.5f, 300f, h), f.Text, color);
+                _labelStyle = plain;
             }
         }
 

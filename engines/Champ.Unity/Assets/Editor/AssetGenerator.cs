@@ -41,6 +41,33 @@ namespace Champ.Unity.Editor
 
             AssetDatabase.SaveAssets();
             Debug.Log($"Wrote {MaterialPath}");
+            RegenerateCutoutMaterial(shader);
+        }
+
+        const string CutoutPath = "Assets/Resources/CutoutMaterial.mat";
+
+        // The props' material: Standard in cutout mode, so a drawing's transparent corners are
+        // neither drawn nor shadowed. Its _ALPHATEST_ON variant is only kept in a build because
+        // this serialized material uses it.
+        static void RegenerateCutoutMaterial(Shader shader)
+        {
+            var material = AssetDatabase.LoadAssetAtPath<Material>(CutoutPath);
+            if (material == null)
+            {
+                material = new Material(shader);
+                AssetDatabase.CreateAsset(material, CutoutPath);
+            }
+
+            material.shader = shader;
+            material.SetFloat("_Mode", 1f);
+            material.SetFloat("_Cutoff", 0.5f);
+            material.SetFloat("_Glossiness", 0.1f);
+            material.EnableKeyword("_ALPHATEST_ON");
+            material.SetOverrideTag("RenderType", "TransparentCutout");
+            material.renderQueue = 2450;
+            EditorUtility.SetDirty(material);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"Wrote {CutoutPath}");
         }
     }
 }
