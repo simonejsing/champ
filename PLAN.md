@@ -274,6 +274,46 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
       - **Rallied minions hit the Gloam twice as hard.** Every wave together, unupgraded, did
         about 4 damage a second, so bringing them barely mattered.
 
+### Menus and clarity
+19. ⬜ **Pause menu and settings.** **Esc** opens a pause menu instead of quitting outright (one
+    stray press currently ends the game): Resume, Controls, Settings and Quit, with the world held
+    still behind it. Settings: effects and music volume as separate sliders, fullscreen or window,
+    and the controls hint shown or hidden. All remembered between runs. The throne menu's Esc still
+    just closes the throne menu.
+20. ⬜ **Clearer upgrade effects.** The throne menu says each effect in plain terms: faster mining
+    as a minute's gathering per minion (15, 20, 25, 30) rather than "0.25 a second", armour as
+    "takes 80% of each blow". A note under the minion tab says upgrades reach only waves sent from
+    now on, and the "Next wave" line shows a small mark once the next wave will carry a new upgrade.
+21. ⬜ **First-game guidance.** Short prompts driven by what the player has done so far: move, beat
+    the West Wolf Den, walk into the Forest, visit the throne, raze a lair. Each one goes once its
+    step is done and never comes back. All of them can be switched off in Settings, and they are
+    skipped after the first game.
+
+### Longer games
+22. ⬜ **Save and continue.** The game saves when you quit and every minute: the sim's whole state
+    (stockpile, upgrades, camps, lairs, waves in the field, the Gloam). A title screen offers
+    Continue and New game. Saving is plain C# in the sim, so tests round-trip a world mid-fight and
+    check it plays on identically.
+23. ⬜ **Difficulty levels.** Easy, Normal and Hard, chosen on the title screen, scaling a few
+    `Balance.cs` numbers together: lane toughness, upgrade prices, respawn times and the Gloam's
+    health. The pacing report prints a column for each level.
+24. ⬜ **Raids on the keep.** Now and then a pack sets out from a standing camp and marches up its
+    lane to the keep, with an announcement and a marker on the map. Raiders attack waves they meet
+    on the way, and if they reach the gate they damage the stockpile. This gives the hero a reason
+    to come home and gives razing lairs a second payoff.
+25. ⬜ **Decide on hauling.** The plan's open question: should minions carry what they gather back
+    to the keep instead of it being credited at once? Hauling makes long lanes cost something and
+    lets raiders ambush loaded waves, but it slows the economy and needs rebalancing. Try it behind
+    a debug switch, measure it with the pacing report, play it, then keep it or drop it.
+
+### Release
+26. ⬜ **Controller support.** Move, attack, gather and recall on a gamepad. The throne menu, pause
+    menu and victory screen work with the d-pad and face buttons. The controls hint switches to
+    button names when a pad is in use.
+27. ⬜ **A release build.** A proper product and company name (the player currently saves under
+    "DefaultCompany/Champ.Unity"), an icon, a version number shown on the title screen, and a script
+    that builds and zips the game for sharing. The README gets a short how-to-play.
+
 ## Testing
 - Logic tests: `dotnet test tests/Champ.Sim.Tests` (no Unity needed).
 - Pacing: `dotnet run -c Release --project tools/Champ.Pacing` (see step 18).
