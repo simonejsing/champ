@@ -200,7 +200,7 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
     six resources.
     A fresh hero cannot beat a troll alone; a couple of levels of hero sword and armour should do
     it, or hit-and-run, since it is slower.
-14. 🔶 **The boss.** The Gloam waits in a ruined arena in the far north-east corner of the wilds,
+14. ✅ **The boss.** The Gloam waits in a ruined arena in the far north-east corner of the wilds,
     past the north-east moonglade: a broken ring of stone 14 m across with a wide gap facing the
     keep, four broken pillars inside, cracked dark flagstones and four braziers. The minimap shows
     the arena (and the Gloam) once the hero has come near it. It wakes when the hero steps inside
@@ -219,7 +219,7 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
       in the dark, as if its bearers had died, which is what extra lights are for once waves come
       to the fight (step 15).
     Below 40% health it is enraged: wind-ups and cooldowns shrink to 70%.
-15. 🔶 **Rally.** While the Gloam fights, every wave that still has a light drops its work and
+15. ✅ **Rally.** While the Gloam fights, every wave that still has a light drops its work and
     marches to the arena ("Every wave rallies to the Gloam's arena"), and new waves go straight
     there from the gate. They leave by their own lane, turn off it into the wilds, go round the
     north-east moonglade (over its top or round its east side, whichever is nearer) to the gate
@@ -230,7 +230,7 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
     hero, and a snuff that reaches a post puts that lantern out for good: keep the fight away
     from your lights. When the fight ends (slain, or reset because the hero left) the waves walk
     back the way they came, onto their lanes, and work again ("The waves go back to work").
-16. 🔶 **Victory screen and restart.** Three seconds after the Gloam falls (its toast, the
+16. ✅ **Victory screen and restart.** Three seconds after the Gloam falls (its toast, the
     braziers coming back), the world holds still under a deep blue veil: **Victory** -- "The Gloam
     is slain, and the night lifts from the wilds" -- and how the game went: time taken, waves and
     minions sent, lanes secured, lairs razed, upgrades bought, times the hero fell, and everything
@@ -239,7 +239,7 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
     to reach the screen quickly.
 
 ### Polish
-17. 🔶 **Art pass:** pixel sprites, damage numbers, sound.
+17. ✅ **Art pass:** pixel sprites, damage numbers, sound.
     - **Props** are drawn now, not plain boxes: tree crowns, boulders, rusty iron seams, gold
       nuggets, moonstone crystals and ghostcap mushrooms (16x16, two looks each, seen from above),
       on lit quads that sit in the torchlight and cast shadows the shape of the drawing.
@@ -254,7 +254,7 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
       lights go out), its death and a fanfare for victory. A night ambience loops throughout;
       a low drone and heartbeat swell in while the Gloam fights. Sounds fade with distance from
       the hero. **M** mutes.
-18. 🔶 **Balance passes** from playtests. Gameplay numbers live in `src/Champ.Sim/Balance.cs`.
+18. ✅ **Balance passes** from playtests. Gameplay numbers live in `src/Champ.Sim/Balance.cs`.
     - **Pacing report:** `dotnet run -c Release --project tools/Champ.Pacing` plays the sim headless
       (about ten minutes) and prints what each lane earns a minute, stand-and-swing fights with every
       kind of camp at each upgrade level, lair razing times, what the whole upgrade tree costs in
