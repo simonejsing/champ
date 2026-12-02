@@ -142,7 +142,7 @@ namespace Champ.Sim
             if (m.AttackCooldown > 0f)
                 return;
             m.AttackCooldown = Balance.MinionAttackInterval;
-            HurtGloam(Balance.MinionDamageAt(m.Wave.WeaponLevel) *
+            HurtGloam(Balance.MinionDamageAt(m.Wave.WeaponLevel) * Balance.RallyDamageBonus *
                       (m.Wave.Formation == Formation.Wedge ? Balance.WedgeDamageBonus : 1f), byMinion: true);
         }
 

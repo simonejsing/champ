@@ -201,21 +201,43 @@ namespace Champ.Sim
             _ => ResourceKind.Ghostcap,
         };
 
-        static ResourceCost[] BasicUpgradeCost(UpgradeKind kind, int level) => kind switch
+        // Level 1's price; later levels multiply it by UpgradeLevelScale. A secured lane earns some
+        // 110 a minute, so the whole tree is a long-term goal rather than a few minutes' income.
+        static ResourceCost[] BasicUpgradeCost(UpgradeKind kind, int level)
         {
-            UpgradeKind.Weapons => Cost(ResourceKind.Iron, 25 * level, ResourceKind.Wood, 30 * level),
-            UpgradeKind.Armour => Cost(ResourceKind.Iron, 25 * level, ResourceKind.Stone, 30 * level),
-            UpgradeKind.Mining => Cost(ResourceKind.Wood, 30 * level, ResourceKind.Stone, 20 * level),
-            UpgradeKind.Lights => Cost(ResourceKind.Gold, 30 * level, ResourceKind.Wood, 20 * level),
-            UpgradeKind.WaveSize => Cost(ResourceKind.Gold, 25 * level, ResourceKind.Stone, 25 * level),
-            UpgradeKind.HeroSword => Cost(ResourceKind.Iron, 20 * level, ResourceKind.Wood, 20 * level),
-            _ => Cost(ResourceKind.Iron, 20 * level, ResourceKind.Stone, 20 * level),
+            var s = UpgradeLevelScale(level);
+            return kind switch
+            {
+                UpgradeKind.Weapons => Cost(ResourceKind.Iron, 60, ResourceKind.Wood, 75, s),
+                UpgradeKind.Armour => Cost(ResourceKind.Iron, 60, ResourceKind.Stone, 75, s),
+                UpgradeKind.Mining => Cost(ResourceKind.Wood, 75, ResourceKind.Stone, 50, s),
+                UpgradeKind.Lights => Cost(ResourceKind.Gold, 75, ResourceKind.Wood, 50, s),
+                UpgradeKind.WaveSize => Cost(ResourceKind.Gold, 60, ResourceKind.Stone, 60, s),
+                UpgradeKind.HeroSword => Cost(ResourceKind.Iron, 50, ResourceKind.Wood, 50, s),
+                _ => Cost(ResourceKind.Iron, 50, ResourceKind.Stone, 50, s),
+            };
+        }
+
+        /// <summary>How many times level 1's price level <paramref name="level"/> costs: 1, 2.5, 5.</summary>
+        public static float UpgradeLevelScale(int level) => level switch
+        {
+            1 => 1f,
+            2 => 2.5f,
+            _ => 5f,
         };
 
-        static ResourceCost[] Cost(ResourceKind a, int amountA, ResourceKind b, int amountB) =>
-            new[] { new ResourceCost(a, amountA), new ResourceCost(b, amountB) };
+        static ResourceCost[] Cost(ResourceKind a, int amountA, ResourceKind b, int amountB, float scale = 1f) =>
+            new[] { new ResourceCost(a, RoundToFive(amountA * scale)), new ResourceCost(b, RoundToFive(amountB * scale)) };
+
+        static int RoundToFive(float amount) => (int)MathF.Round(amount / 5f) * 5;
 
         // ---- Formations ----
+
+        /// <summary>
+        /// Damage multiplier for minions' blows on the Gloam. Without it the rally was little more
+        /// than a show: every wave together, unupgraded, did some 4 damage a second.
+        /// </summary>
+        public const float RallyDamageBonus = 2f;
 
         /// <summary>Damage multiplier for minions of a wave marching in a Wedge.</summary>
         public const float WedgeDamageBonus = 1.25f;
@@ -285,13 +307,33 @@ namespace Champ.Sim
         public const float HalfwayLairHealth = 400f;
         public const float GuardLairHealth = 700f;
 
-        /// <summary>Seconds a cleared camp waits before coming back, while its lair stands.</summary>
-        public const float HalfwayRespawnTime = 45f;
-        public const float GuardRespawnTime = 60f;
+        /// <summary>
+        /// Seconds a cleared camp waits before coming back, while its lair stands. Long enough that
+        /// a cleared lane's waves earn for a few minutes before it needs clearing again (at 45 and
+        /// 60 s nearly every wave walked into the returned camp); razing the lairs ends it for good.
+        /// </summary>
+        public const float HalfwayRespawnTime = 180f;
+        public const float GuardRespawnTime = 180f;
 
         /// <summary>A wild troll camp's lair, and how long a beaten troll camp takes to come back.</summary>
         public const float WildLairHealth = 900f;
         public const float WildRespawnTime = 90f;
+
+        /// <summary>
+        /// How much tougher a lane's monsters are than their kind's base, by objective (Forest,
+        /// Quarry, Iron Mine, Gold Mine): their health and every blow's damage. The wilds (-1) are
+        /// at base. Camp sizes already grow down the lanes; this makes each lane a real step up.
+        /// </summary>
+        public static float LaneToughness(int objective) => objective switch
+        {
+            1 => 1.2f,
+            2 => 1.45f,
+            3 => 1.75f,
+            _ => 1f,
+        };
+
+        /// <summary>Stats for <paramref name="kind"/> in a camp on <paramref name="objective"/>'s lane.</summary>
+        public static MonsterStats For(MonsterKind kind, int objective) => For(kind).Toughened(LaneToughness(objective));
 
         /// <summary>Stats for each kind of monster.</summary>
         public static MonsterStats For(MonsterKind kind) => kind switch
@@ -301,8 +343,8 @@ namespace Champ.Sim
             // is slow to come and lands hard.
             MonsterKind.MossbackTroll => new MonsterStats(
                 name: "Mossback Troll",
-                maxHealth: 320f,
-                damage: 24f,
+                maxHealth: 280f,
+                damage: 18f,
                 attackInterval: 2f,
                 attackRange: 1.2f,
                 speed: 5.5f,

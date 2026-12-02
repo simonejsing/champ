@@ -116,6 +116,15 @@ public class RallyTests
     }
 
     [Fact]
+    public void A_rallied_minion_strikes_the_Gloam_with_the_rally_bonus()
+    {
+        var world = Fighting();
+        Gathering(world, 3, size: 2); // the bearer holds a lantern post; the other fights
+        Assert.True(RunUntil(world, () => world.Gloam.Health < Balance.GloamMaxHealth, 60f));
+        Assert.Equal(Balance.MinionDamageAt(0) * Balance.RallyDamageBonus, Balance.GloamMaxHealth - world.Gloam.Health, 3);
+    }
+
+    [Fact]
     public void When_the_fight_ends_they_go_back_to_work()
     {
         var world = Fighting();

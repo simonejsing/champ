@@ -14,5 +14,6 @@
     <!-- Lets the tests set up exact situations (one wolf down, say) without playing them out. Only
          the dotnet build sees this; Unity compiles the sources itself and never reads it. -->
     <InternalsVisibleTo Include="Champ.Sim.Tests" />
+    <InternalsVisibleTo Include="Champ.Pacing" />
   </ItemGroup>
 </Project>

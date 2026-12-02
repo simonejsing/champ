@@ -54,6 +54,12 @@ namespace Champ.Sim
 
         public bool Charges => ChargeDamage > 0f;
 
+        /// <summary>These stats with health and every blow's damage multiplied by <paramref name="by"/>.</summary>
+        public MonsterStats Toughened(float by) => by == 1f
+            ? this
+            : new MonsterStats(Name, MaxHealth * by, Damage * by, AttackInterval, AttackRange, Speed, AggroRadius,
+                LeashRadius, Half, ChargeDamage * by, ChargeSpeed, ChargeDistance, ChargeWindUp, ChargeCooldown);
+
         public MonsterStats(string name, float maxHealth, float damage, float attackInterval, float attackRange,
             float speed, float aggroRadius, float leashRadius, float half,
             float chargeDamage = 0f, float chargeSpeed = 0f, float chargeDistance = 0f,
@@ -156,7 +162,7 @@ namespace Champ.Sim
         public Monster(MonsterKind kind, Camp camp, Vec2 post)
         {
             Kind = kind;
-            Stats = Balance.For(kind);
+            Stats = Balance.For(kind, camp.Objective);
             Camp = camp;
             Post = post;
             Position = post;

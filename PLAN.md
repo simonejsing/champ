@@ -254,10 +254,29 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
       lights go out), its death and a fanfare for victory. A night ambience loops throughout;
       a low drone and heartbeat swell in while the Gloam fights. Sounds fade with distance from
       the hero. **M** mutes.
-18. ⬜ **Balance passes** from playtests. Gameplay numbers live in `src/Champ.Sim/Balance.cs`.
+18. 🔶 **Balance passes** from playtests. Gameplay numbers live in `src/Champ.Sim/Balance.cs`.
+    - **Pacing report:** `dotnet run -c Release --project tools/Champ.Pacing` plays the sim headless
+      (about ten minutes) and prints what each lane earns a minute, stand-and-swing fights with every
+      kind of camp at each upgrade level, lair razing times, what the whole upgrade tree costs in
+      minutes of income, and how the Gloam fight runs alone, with the rally, and both. Read it beside
+      playtest notes; rerun it after changing `Balance.cs`.
+    - **First pass**, from the report:
+      - **Lane camps come back after 3 minutes** (were 45 and 60 s). Before, nearly every wave
+        walked into a returned camp, so a lane earned nothing until both its lairs were razed.
+      - **Upgrades cost more, and each level steeper:** level 1 is some 2.5x what it was, and
+        levels 2 and 3 cost 2.5x and 5x level 1. The whole tree used to be about five minutes of
+        one secured lane's income.
+      - **Lanes harden from Forest to Gold:** monsters on the Quarry, Iron Mine and Gold Mine lanes
+        have 1.2x, 1.45x and 1.75x the health and damage (charges included). Standing still, a
+        hero with no upgrades cleared the Gold Mine's guard in 4 s.
+      - **Trolls ease off** (280 health, was 320; 18 a blow, was 24): they killed a standing hero
+        until sword and armour were at level 3.
+      - **Rallied minions hit the Gloam twice as hard.** Every wave together, unupgraded, did
+        about 4 damage a second, so bringing them barely mattered.
 
 ## Testing
 - Logic tests: `dotnet test tests/Champ.Sim.Tests` (no Unity needed).
+- Pacing: `dotnet run -c Release --project tools/Champ.Pacing` (see step 18).
 - Builds: headless batchmode needs a licence this machine lacks; launching the editor windowed
   with `-quit -executeMethod Champ.Unity.Editor.BuildScript.BuildWindowsCli` builds with the
   signed-in licence.
