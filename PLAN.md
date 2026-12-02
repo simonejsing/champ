@@ -219,8 +219,17 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
       in the dark, as if its bearers had died, which is what extra lights are for once waves come
       to the fight (step 15).
     Below 40% health it is enraged: wind-ups and cooldowns shrink to 70%.
-15. ⬜ **Rally.** Entering the arena pulls every wave to the hero and stops gathering until the
-    fight ends.
+15. 🔶 **Rally.** While the Gloam fights, every wave that still has a light drops its work and
+    marches to the arena ("Every wave rallies to the Gloam's arena"), and new waves go straight
+    there from the gate. They leave by their own lane, turn off it into the wilds, go round the
+    north-east moonglade (over its top or round its east side, whichever is nearer) to the gate
+    and in. Called to arms, rallied minions stop wearing down, so even the far lanes arrive whole.
+    Inside, lit lanterns take posts round the ring's inner edge, a wave's bearers spread evenly
+    (two or three are always further apart than one snuff can reach); everyone else falls on the
+    Gloam, with their wave's weapons and formation. Its slam and lunge hurt them as they hurt the
+    hero, and a snuff that reaches a post puts that lantern out for good: keep the fight away
+    from your lights. When the fight ends (slain, or reset because the hero left) the waves walk
+    back the way they came, onto their lanes, and work again ("The waves go back to work").
 16. ⬜ **Victory screen and restart.**
 
 ### Polish

@@ -96,6 +96,7 @@ namespace Champ.Sim
 
         void TickMinions(float dt)
         {
+            AnnounceRally();
 
             // A lane whose lairs are all razed is secured, for good: bigger waves from now on.
             for (var i = 0; i < _secured.Length; i++)
@@ -157,10 +158,12 @@ namespace Champ.Sim
             for (var i = 0; i < size; i++)
                 isBearer[i] = IsBearer(i, size, bearers);
             var slots = FormationSlots(wave.Formation, isBearer);
+            var ordinal = 0;
             for (var i = 0; i < size; i++)
             {
                 var minion = new Minion(wave, i, Balance.MinionMaxHealth, isBearer[i])
                 {
+                    BearerOrdinal = isBearer[i] ? ordinal++ : 0,
                     // Each takes its place in the formation; those behind the front wait at the
                     // gate until the march reaches them, so the shape forms as it sets out.
                     Along = slots[i].Along,
@@ -171,6 +174,7 @@ namespace Champ.Sim
                 wave.MinionList.Add(minion);
             }
 
+            wave.BearerCount = Math.Max(1, ordinal);
             _waves.Add(wave);
         }
 
@@ -186,7 +190,16 @@ namespace Champ.Sim
                 return;
             }
 
-            m.Health -= Balance.MinionDecay * dt;
+            // The Gloam fighting calls every wave to its arena; the fight over, they go home.
+            var rallying = Rallying;
+            if (rallying && m.State != MinionState.Rallying)
+                StartRally(m);
+            else if (!rallying && m.State == MinionState.Rallying)
+                m.State = MinionState.Returning;
+
+            // Called to arms, a minion stops wearing down until the fight is over.
+            if (m.State != MinionState.Rallying)
+                m.Health -= Balance.MinionDecay * dt;
             if (!m.Alive)
                 return;
 
@@ -201,6 +214,14 @@ namespace Champ.Sim
             var lane = m.Wave.Lane;
             switch (m.State)
             {
+                case MinionState.Rallying:
+                    TickRally(m, dt);
+                    break;
+
+                case MinionState.Returning:
+                    TickReturn(m, dt);
+                    break;
+
                 case MinionState.Marching:
                     // Straight down the lane, which the layout keeps clear of anything solid. A
                     // minion knocked off its line by a fight walks back to it before going on.

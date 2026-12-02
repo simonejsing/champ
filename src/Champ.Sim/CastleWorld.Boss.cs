@@ -231,13 +231,7 @@ namespace Champ.Sim
             if (gap > 0.6f)
             {
                 var step = MathF.Min(Balance.GloamSpeed * dt, gap - 0.3f);
-                var dir = toHero.Normalized();
-                var from = g.Position;
-                g.Position = Move(from, dir * step, g.Half);
-                // Walked into a pillar head-on: edge round it, always the same way, rather than
-                // stand pressed against the stone.
-                if ((g.Position - from).Length < step * 0.25f)
-                    g.Position = Move(from, new Vec2(-dir.Y, dir.X) * step, g.Half);
+                g.Position = StepRound(g.Position, toHero.Normalized(), step, g.Half);
             }
         }
 
@@ -329,9 +323,16 @@ namespace Champ.Sim
             var g = Gloam;
             if (!g.Alive || (g.Position - Hero).Length > Balance.HeroAttackRadius + g.Half)
                 return;
-            g.Health -= HeroDamage;
+            HurtGloam(HeroDamage, byMinion: false);
+        }
+
+        // A blow landing on the Gloam, from the hero or a rallied minion.
+        void HurtGloam(float amount, bool byMinion)
+        {
+            var g = Gloam;
+            g.Health -= amount;
             g.SinceHurt = 0f;
-            _hits.Add(new Hit(g.Position, HeroDamage, onHero: false));
+            _hits.Add(new Hit(g.Position, amount, onHero: false, byMinion: byMinion));
             if (g.State == GloamState.Idle && g.Alive)
                 Wake();
             if (!g.Alive)

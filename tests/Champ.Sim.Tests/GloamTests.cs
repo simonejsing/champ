@@ -137,10 +137,10 @@ public class GloamTests
     public void Its_snuff_puts_out_lanterns_and_a_wave_without_light_is_lost()
     {
         var world = InArena(new Vec2(-12f, 0f));
-        // A one-bearer wave brought into the arena.
-        var wave = new Wave(0);
-        // Standing still where they are, as if gathering there.
-        var bearer = new Minion(wave, 0, Balance.MinionMaxHealth, bearer: true) { Position = CastleWorld.ArenaCenter + new Vec2(-5f, 2f), State = MinionState.Gathering };
+        // A one-bearer wave brought into the arena, its lantern posted right where the hero stands
+        // and so where the Gloam comes to fight.
+        var wave = new Wave(0) { RallyAngle = MathF.PI };
+        var bearer = new Minion(wave, 0, Balance.MinionMaxHealth, bearer: true) { Position = CastleWorld.ArenaCenter + new Vec2(-12f, 1f), State = MinionState.Gathering };
         var other = new Minion(wave, 1, Balance.MinionMaxHealth) { Position = CastleWorld.ArenaCenter + new Vec2(-5f, -2f), State = MinionState.Gathering };
         bearer.Spot = bearer.Position;
         other.Spot = other.Position;

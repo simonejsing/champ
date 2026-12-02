@@ -13,7 +13,13 @@ namespace Champ.Sim
         Settling,
 
         /// <summary>At its spot, gathering whenever the objective is unguarded.</summary>
-        Gathering
+        Gathering,
+
+        /// <summary>Called to the Gloam's arena while it fights: marching there, or fighting in it.</summary>
+        Rallying,
+
+        /// <summary>The rally over: walking back the way it came to its lane, to work again.</summary>
+        Returning
     }
 
     /// <summary>
@@ -39,6 +45,15 @@ namespace Champ.Sim
 
         /// <summary>Carries a lantern that still burns.</summary>
         public bool Lit => Bearer && !LightOut;
+
+        /// <summary>Which of its wave's bearers it is, counting from 0: spreads their posts in a rally.</summary>
+        internal int BearerOrdinal { get; set; }
+
+        /// <summary>How far along its way to the arena a rallying minion is (see CastleWorld.RallyPoint).</summary>
+        internal int RallyLeg { get; set; }
+
+        /// <summary>Where it turned off its lane to rally, and turns back onto it after.</summary>
+        internal Vec2 RallyExit { get; set; }
 
         public Vec2 Position { get; internal set; }
         public float Health { get; internal set; }
@@ -104,6 +119,12 @@ namespace Champ.Sim
 
         /// <summary>The formation it marches in, chosen in the castle when it set out.</summary>
         public Formation Formation { get; }
+
+        /// <summary>How many light bearers it set out with.</summary>
+        internal int BearerCount { get; set; } = 1;
+
+        /// <summary>Where round the arena its lanterns' posts start, once it has rallied; NaN before.</summary>
+        internal float RallyAngle { get; set; } = float.NaN;
 
         public Wave(int lane, int weaponLevel = 0, int armourLevel = 0, int miningLevel = 0,
             Formation formation = Formation.Line)
