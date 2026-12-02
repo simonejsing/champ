@@ -14,9 +14,16 @@ namespace Champ.Sim
 
         /// <summary>
         /// Index into <see cref="CastleWorld.Objectives"/> of the objective whose lane this camp
-        /// guards. That objective cannot be gathered from while the camp stands.
+        /// guards. That objective cannot be gathered from while the camp stands. -1 for a camp out
+        /// in the wilds, which guards no lane.
         /// </summary>
         public int Objective { get; }
+
+        /// <summary>
+        /// Index into <see cref="CastleWorld.WildSpots"/> of the wild spot this camp sits on, or
+        /// -1 for a lane camp.
+        /// </summary>
+        public int Wild { get; }
 
         readonly List<Monster> _monsters = new List<Monster>();
         public IReadOnlyList<Monster> Monsters => _monsters;
@@ -61,8 +68,9 @@ namespace Champ.Sim
         /// <paramref name="center"/> -- wider for bigger groups, so nobody starts on top of anyone.
         /// </summary>
         public Camp(string name, Vec2 center, int objective, IReadOnlyList<MonsterKind> members, Lair lair, float respawnTime,
-            bool halfway = false)
+            bool halfway = false, int wild = -1)
         {
+            Wild = wild;
             Halfway = halfway;
             Name = name;
             Objective = objective;

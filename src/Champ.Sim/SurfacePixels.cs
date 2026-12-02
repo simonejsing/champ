@@ -107,6 +107,12 @@ namespace Champ.Sim
                 case SurfaceKind.GoldMine:
                     // Ochre sand with bright glints.
                     return Earth(x, y, 140, 114, 64, 53u, 60, 52, 10, 0.7f);
+                case SurfaceKind.Moonglade:
+                    // Cold blue-grey turf, flecked with pale moonstone dust.
+                    return Earth(x, y, 58, 70, 86, 67u, 70, 80, 100, 0.72f);
+                case SurfaceKind.Mire:
+                    // Black-green bog with sickly pale spores.
+                    return Earth(x, y, 34, 46, 36, 79u, 60, 80, 56, 0.7f);
                 case SurfaceKind.Wall:
                     // Small dark courses; the keep should read as coarser masonry than its floor.
                     return Masonry(x, y, 16, 8, 58, 54, 50, 13, 9, 401u);

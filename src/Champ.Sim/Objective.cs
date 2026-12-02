@@ -6,7 +6,13 @@ namespace Champ.Sim
         Wood,
         Stone,
         Iron,
-        Gold
+        Gold,
+
+        /// <summary>Rare: gathered by the hero from the moonglades in the northern wilds.</summary>
+        Moonstone,
+
+        /// <summary>Rare: gathered by the hero from the mires in the southern wilds.</summary>
+        Ghostcap
     }
 
     /// <summary>

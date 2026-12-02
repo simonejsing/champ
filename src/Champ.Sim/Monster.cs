@@ -6,7 +6,10 @@ namespace Champ.Sim
         Gloomwolf,
 
         /// <summary>Tier 2: slow and tough, and charges from a distance.</summary>
-        Bristleboar
+        Bristleboar,
+
+        /// <summary>Tier 3: lives in the wilds. Slow to swing, long in reach, and hits hard.</summary>
+        MossbackTroll
     }
 
     /// <summary>The fixed numbers behind one kind of monster. See <see cref="Balance.For"/>.</summary>

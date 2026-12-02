@@ -5,7 +5,9 @@ namespace Champ.Sim
         Tree,
         Rock,
         IronOre,
-        GoldOre
+        GoldOre,
+        Moonstone,
+        Ghostcap
     }
 
     /// <summary>

@@ -63,6 +63,16 @@ namespace Champ.Sim
             new[] { MonsterKind.Bristleboar, MonsterKind.Bristleboar, MonsterKind.Bristleboar, MonsterKind.Gloomwolf, MonsterKind.Gloomwolf },
         };
 
+        /// <summary>
+        /// The troll camps on the wild spots: two trolls on each moonglade, a troll with two
+        /// wolves at heel on each mire.
+        /// </summary>
+        public static readonly MonsterKind[] MoonstoneCamp = { MonsterKind.MossbackTroll, MonsterKind.MossbackTroll };
+        public static readonly MonsterKind[] GhostcapCamp = { MonsterKind.MossbackTroll, MonsterKind.Gloomwolf, MonsterKind.Gloomwolf };
+
+        /// <summary>Seconds the hero spends on one gathering swing at a wild spot: rare things come slowly.</summary>
+        public const float WildGatherTime = 2.5f;
+
         /// <summary>Distance from the keep's centre to each lane's halfway camp.</summary>
         public const float HalfwayCampDistance = 60f;
 
@@ -164,9 +174,34 @@ namespace Champ.Sim
         /// <summary>
         /// The price of level <paramref name="level"/> (1-based), after the design: wood and stone
         /// for the basic upgrade (mining), iron for weapons and armour, gold for lights and bigger
-        /// waves.
+        /// waves -- and the top level of each also takes a rare resource from the wilds
+        /// (<see cref="TopTierRare"/>).
         /// </summary>
-        public static ResourceCost[] UpgradeCost(UpgradeKind kind, int level) => kind switch
+        public static ResourceCost[] UpgradeCost(UpgradeKind kind, int level)
+        {
+            var basic = BasicUpgradeCost(kind, level);
+            if (level < UpgradeMax(kind))
+                return basic;
+            var withRare = new ResourceCost[basic.Length + 1];
+            basic.CopyTo(withRare, 0);
+            withRare[basic.Length] = new ResourceCost(TopTierRare(kind), TopTierRareAmount);
+            return withRare;
+        }
+
+        /// <summary>Rare resource every upgrade's top level adds to its price.</summary>
+        public const int TopTierRareAmount = 15;
+
+        /// <summary>
+        /// Which rare resource an upgrade's top level takes: Moonstone for striking power and
+        /// numbers, Ghostcap for protection and endurance.
+        /// </summary>
+        public static ResourceKind TopTierRare(UpgradeKind kind) => kind switch
+        {
+            UpgradeKind.Weapons or UpgradeKind.HeroSword or UpgradeKind.WaveSize => ResourceKind.Moonstone,
+            _ => ResourceKind.Ghostcap,
+        };
+
+        static ResourceCost[] BasicUpgradeCost(UpgradeKind kind, int level) => kind switch
         {
             UpgradeKind.Weapons => Cost(ResourceKind.Iron, 25 * level, ResourceKind.Wood, 30 * level),
             UpgradeKind.Armour => Cost(ResourceKind.Iron, 25 * level, ResourceKind.Stone, 30 * level),
@@ -189,14 +224,14 @@ namespace Champ.Sim
         public const float RingBearerArmour = 0.5f;
 
         /// <summary>
-        /// The price of researching <paramref name="formation"/>. The design pays for formations
-        /// with the wilds' rare resources, which arrive in step 13; gold and iron stand in until
-        /// then.
+        /// The price of researching <paramref name="formation"/>: the wilds' rare resources, as
+        /// the design has it, with some gold. The Wedge strikes, so Moonstone; the Ring shelters,
+        /// so Ghostcap.
         /// </summary>
         public static ResourceCost[] FormationCost(Formation formation) => formation switch
         {
-            Formation.Wedge => Cost(ResourceKind.Gold, 40, ResourceKind.Iron, 40),
-            Formation.Ring => Cost(ResourceKind.Gold, 60, ResourceKind.Iron, 40),
+            Formation.Wedge => Cost(ResourceKind.Moonstone, 25, ResourceKind.Gold, 30),
+            Formation.Ring => Cost(ResourceKind.Ghostcap, 25, ResourceKind.Gold, 30),
             _ => Array.Empty<ResourceCost>(),
         };
 
@@ -210,9 +245,26 @@ namespace Champ.Sim
         public const float HalfwayRespawnTime = 45f;
         public const float GuardRespawnTime = 60f;
 
+        /// <summary>A wild troll camp's lair, and how long a beaten troll camp takes to come back.</summary>
+        public const float WildLairHealth = 900f;
+        public const float WildRespawnTime = 90f;
+
         /// <summary>Stats for each kind of monster.</summary>
         public static MonsterStats For(MonsterKind kind) => kind switch
         {
+            // Tier 3, from the wilds: a hulk with a club. Slower than the hero, but its long reach
+            // matches his swing's, so it cannot simply be poked from outside its own; each blow
+            // is slow to come and lands hard.
+            MonsterKind.MossbackTroll => new MonsterStats(
+                name: "Mossback Troll",
+                maxHealth: 320f,
+                damage: 24f,
+                attackInterval: 2f,
+                attackRange: 1.2f,
+                speed: 5.5f,
+                aggroRadius: 7f,
+                leashRadius: 14f,
+                half: 0.7f),
             // Slow and tough, with a telegraphed charge: it plants itself and shows its line for
             // ChargeWindUp seconds, then runs it. Sidestep and it stands spent for a moment.
             MonsterKind.Bristleboar => new MonsterStats(

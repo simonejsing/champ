@@ -91,11 +91,12 @@ namespace Champ.Sim
             Hero = Home;
             Bounds = new Aabb(-MapHalf, -MapHalf, MapHalf * 2f, MapHalf * 2f);
             Objectives = BuildObjectives();
-            Surfaces = BuildSurfaces(Bounds, Objectives);
+            WildSpots = BuildWildSpots();
+            Surfaces = BuildSurfaces(Bounds, Objectives, WildSpots);
             Walls = BuildKeep();
             Torches = BuildTorches(Objectives);
-            Props = BuildProps(Objectives);
-            Camps = BuildCamps(Objectives);
+            Props = BuildProps(Objectives, WildSpots);
+            Camps = BuildCamps(Objectives, WildSpots);
             _lanesOpen = new bool[Objectives.Count];
             _lanesOpen[0] = true; // the Forest: where every game starts
             _discovered = new bool[Objectives.Count];
@@ -145,14 +146,13 @@ namespace Champ.Sim
         void TickHero(float dt, Vec2 input, bool gather)
         {
             var still = input.LengthSquared <= 0f;
-            var objective = HeroObjective;
-            if (gather && still && objective >= 0 && GuardingCamp(objective) == null && Recall == null)
+            if (gather && still && Recall == null && GatherSite(out var kind, out var swingTime))
             {
                 var swing = (Gather ?? 0f) + dt;
-                if (swing >= Balance.HeroGatherTime)
+                if (swing >= swingTime)
                 {
-                    AddGain(Hero, Objectives[objective].Resource, Balance.HeroGatherAmount);
-                    swing -= Balance.HeroGatherTime;
+                    AddGain(Hero, kind, Balance.HeroGatherAmount);
+                    swing -= swingTime;
                 }
 
                 Gather = swing;
@@ -303,7 +303,7 @@ namespace Champ.Sim
             };
         }
 
-        static List<Surface> BuildSurfaces(Aabb bounds, IReadOnlyList<Objective> objectives)
+        static List<Surface> BuildSurfaces(Aabb bounds, IReadOnlyList<Objective> objectives, IReadOnlyList<Objective> wildSpots)
         {
             // Back-to-front: grass everywhere, the objective clearings, the four lane paths
             // (4 wide, matching the gate openings) from each wall face to its clearing's near
@@ -313,6 +313,8 @@ namespace Champ.Sim
             var surfaces = new List<Surface> { new(bounds, SurfaceKind.Grass) };
             for (var i = 0; i < objectives.Count; i++)
                 surfaces.Add(new Surface(objectives[i].Area, objectives[i].Ground));
+            for (var i = 0; i < wildSpots.Count; i++)
+                surfaces.Add(new Surface(wildSpots[i].Area, wildSpots[i].Ground));
             surfaces.Add(new Surface(new Aabb(-reach, -LaneHalfWidth, reach - KeepHalfW, w), SurfaceKind.Path));
             surfaces.Add(new Surface(new Aabb(KeepHalfW, -LaneHalfWidth, reach - KeepHalfW, w), SurfaceKind.Path));
             surfaces.Add(new Surface(new Aabb(-LaneHalfWidth, -reach, w, reach - KeepHalfH), SurfaceKind.Path));
@@ -374,7 +376,7 @@ namespace Champ.Sim
             return torches;
         }
 
-        static List<Prop> BuildProps(IReadOnlyList<Objective> objectives)
+        static List<Prop> BuildProps(IReadOnlyList<Objective> objectives, IReadOnlyList<Objective> wildSpots)
         {
             var props = new List<Prop>();
 
@@ -434,6 +436,12 @@ namespace Champ.Sim
                     inClearing = px > a.Left - 2f && px < a.Right + 2f && py > a.Bottom - 2f && py < a.Top + 2f;
                 }
 
+                for (var i = 0; i < wildSpots.Count && !inClearing; i++)
+                {
+                    var a = wildSpots[i].Area;
+                    inClearing = px > a.Left - 3f && px < a.Right + 3f && py > a.Bottom - 3f && py < a.Top + 3f;
+                }
+
                 if (inClearing)
                     continue;
                 var g = Hash(n, 1, 59u);
@@ -446,6 +454,7 @@ namespace Champ.Sim
                 props.Add(new Prop(new Aabb(px - size * 0.5f, py - size * 0.5f, size, size), kind));
             }
 
+            AddWildProps(props, wildSpots);
             return props;
         }
 
@@ -453,6 +462,8 @@ namespace Champ.Sim
         {
             PropKind.Tree => 1.6f,
             PropKind.Rock => 1.4f,
+            PropKind.Moonstone => 0.9f,
+            PropKind.Ghostcap => 0.8f,
             _ => 1.1f,
         };
 

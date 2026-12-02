@@ -15,6 +15,9 @@ namespace Champ.Sim
         Quarry,
         IronMine,
         GoldMine,
+        // Rare-resource clearings out in the wilds.
+        Moonglade,
+        Mire,
         Wall
     }
 

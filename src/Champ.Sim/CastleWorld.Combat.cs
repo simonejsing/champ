@@ -150,7 +150,7 @@ namespace Champ.Sim
         /// so the lanes have to be taken in order -- the wilds around them are open ground, so a
         /// barred gate alone could simply be walked round.
         /// </summary>
-        public bool LaneOpen(int objective) => _lanesOpen[objective];
+        public bool LaneOpen(int objective) => objective < 0 || _lanesOpen[objective]; // -1: the wilds, always open
 
         void OpenLanes()
         {
@@ -586,7 +586,7 @@ namespace Champ.Sim
         const float LairOffset = 4.5f;
         const float LairHalf = 0.9f;
 
-        static List<Camp> BuildCamps(IReadOnlyList<Objective> objectives)
+        static List<Camp> BuildCamps(IReadOnlyList<Objective> objectives, IReadOnlyList<Objective> wildSpots)
         {
             string[] sides = { "West", "East", "South", "North" };
             var camps = new List<Camp>();
@@ -605,6 +605,7 @@ namespace Champ.Sim
                     new Lair(o.Center + dir * LairOffset, LairHalf, Balance.GuardLairHealth), Balance.GuardRespawnTime));
             }
 
+            AddWildCamps(camps, wildSpots);
             return camps;
         }
     }

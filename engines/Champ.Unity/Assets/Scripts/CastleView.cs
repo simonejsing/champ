@@ -119,9 +119,12 @@ namespace Champ.Unity
             // lights (4 by default) -- without this, torch pools would drop out wherever several
             // overlap one piece of ground. The + 1 is the hero's own light, which would otherwise
             // drop out of the ground wherever enough torches were already in range of it.
-            QualitySettings.pixelLightCount = Mathf.Max(QualitySettings.pixelLightCount, _world.Torches.Count + 1 + BearerLightBudget);
+            QualitySettings.pixelLightCount = Mathf.Max(QualitySettings.pixelLightCount,
+                _world.Torches.Count + 1 + BearerLightBudget + _world.WildSpots.Count);
             for (var i = 0; i < _world.Torches.Count; i++)
                 CreateTorch(_world.Torches[i], "Torch " + i);
+            for (var i = 0; i < _world.WildSpots.Count; i++)
+                CreateWildGlow(_world.WildSpots[i]);
 
             CreateThrone();
             _hero = CreateHero().transform;
@@ -252,9 +255,12 @@ namespace Champ.Unity
             {
                 // The sprite reads a little larger than the body it collides with.
                 var size = m.Stats.Half * 2f * 1.6f;
-                sprite = m.Kind == MonsterKind.Bristleboar
-                    ? PixelSprite(BoarPixels.CreateArgb(), BoarPixels.Width, BoarPixels.Height, size)
-                    : PixelSprite(WolfPixels.CreateArgb(), WolfPixels.Width, WolfPixels.Height, size);
+                sprite = m.Kind switch
+                {
+                    MonsterKind.Bristleboar => PixelSprite(BoarPixels.CreateArgb(), BoarPixels.Width, BoarPixels.Height, size),
+                    MonsterKind.MossbackTroll => PixelSprite(TrollPixels.CreateArgb(), TrollPixels.Width, TrollPixels.Height, size),
+                    _ => PixelSprite(WolfPixels.CreateArgb(), WolfPixels.Width, WolfPixels.Height, size),
+                };
                 _monsterSprites.Add(m.Kind, sprite);
             }
 
@@ -382,6 +388,21 @@ namespace Champ.Unity
             renderer.receiveShadows = false;
             renderer.enabled = false;
             return renderer;
+        }
+
+        // A wild spot gives off its own cold light -- moonstone's blue, ghostcap's sickly green -- so
+        // it shows as a pool of colour out in the dark wilds, no torch needed.
+        void CreateWildGlow(Objective spot)
+        {
+            var go = new GameObject(spot.Name + " glow");
+            go.transform.SetParent(transform, false);
+            go.transform.position = new Vector3(spot.Center.X, TorchHeight + 1f, spot.Center.Y);
+            var light = go.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.range = CastleWorld.WildSpotSize * 0.85f;
+            light.intensity = 1.6f;
+            light.color = ResourceColor(spot.Resource);
+            light.shadows = LightShadows.None;
         }
 
         // A torch: a dark post, a bright flame on top, and a warm point light at flame height. The
@@ -519,6 +540,8 @@ namespace Champ.Unity
             ResourceKind.Wood => new Color(0.78f, 0.55f, 0.3f),
             ResourceKind.Stone => new Color(0.78f, 0.78f, 0.8f),
             ResourceKind.Iron => new Color(0.85f, 0.45f, 0.35f),
+            ResourceKind.Moonstone => new Color(0.62f, 0.78f, 1f),
+            ResourceKind.Ghostcap => new Color(0.66f, 0.95f, 0.72f),
             _ => new Color(1f, 0.82f, 0.3f),
         };
 
@@ -681,6 +704,14 @@ namespace Champ.Unity
                     color = new Color(0.45f, 0.24f, 0.18f);
                     height = 0.16f;
                     break;
+                case PropKind.Moonstone:
+                    color = new Color(0.62f, 0.76f, 1f);
+                    height = 0.2f;
+                    break;
+                case PropKind.Ghostcap:
+                    color = new Color(0.7f, 0.95f, 0.75f);
+                    height = 0.12f;
+                    break;
                 default:
                     color = new Color(0.95f, 0.75f, 0.25f);
                     height = 0.14f;
@@ -699,6 +730,18 @@ namespace Champ.Unity
 
         // Side of an objective's badge on screen.
         static float BadgeSize => Mathf.Max(36f, Screen.height / 20f);
+
+        // A resource's icon on a dark square, framed in the given colour, with a drop shadow.
+        void DrawBadge(Rect box, ResourceKind kind, Color frame, Color tint)
+        {
+            GUI.DrawTexture(new Rect(box.x + 2f, box.y + 2f, box.width, box.height), Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, new Color(0f, 0f, 0f, 0.5f), 0f, 8f);
+            GUI.DrawTexture(box, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, frame, 0f, 8f);
+            var inner = new Rect(box.x + 3f, box.y + 3f, box.width - 6f, box.height - 6f);
+            GUI.DrawTexture(inner, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, new Color(0.08f, 0.07f, 0.06f, 0.92f), 0f, 6f);
+            var pad = box.width * 0.14f;
+            GUI.DrawTexture(new Rect(inner.x + pad, inner.y + pad, inner.width - pad * 2f, inner.height - pad * 2f),
+                ResourceIcon(kind), ScaleMode.ScaleToFit, true, 0f, tint, 0f, 0f);
+        }
 
         Texture2D ResourceIcon(ResourceKind kind)
         {
@@ -780,15 +823,8 @@ namespace Champ.Unity
 
                 var frame = locked ? WardTint : guarded ? GuardedColor : secured ? MinionHealthColor : new Color(1f, 0.9f, 0.6f);
                 var box = new Rect(rect.x, rect.y, badge, badge);
-                GUI.DrawTexture(new Rect(box.x + 2f, box.y + 2f, box.width, box.height), Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, new Color(0f, 0f, 0f, 0.5f), 0f, 8f);
-                GUI.DrawTexture(box, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, frame, 0f, 8f);
-                var inner = new Rect(box.x + 3f, box.y + 3f, box.width - 6f, box.height - 6f);
-                GUI.DrawTexture(inner, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, new Color(0.08f, 0.07f, 0.06f, 0.92f), 0f, 6f);
-                var pad = badge * 0.14f;
                 // A locked lane's icon is dimmed under the ward's blue.
-                var tint = locked ? new Color(0.55f, 0.65f, 0.95f, 0.6f) : Color.white;
-                GUI.DrawTexture(new Rect(inner.x + pad, inner.y + pad, inner.width - pad * 2f, inner.height - pad * 2f),
-                    ResourceIcon(o.Resource), ScaleMode.ScaleToFit, true, 0f, tint, 0f, 0f);
+                DrawBadge(box, o.Resource, frame, locked ? new Color(0.55f, 0.65f, 0.95f, 0.6f) : Color.white);
                 if (!onScreen)
                 {
                     var distance = Mathf.RoundToInt((c - _world.Hero).Length) + "m";
@@ -800,16 +836,42 @@ namespace Champ.Unity
                 }
             }
 
+            // Wild spots: a badge over each one on screen, framed red while its trolls stand. They
+            // are not pinned to the screen edge -- the wilds are there to be explored -- but the
+            // minimap shows them.
+            for (var i = 0; i < _world.WildSpots.Count; i++)
+            {
+                var spot = _world.WildSpots[i];
+                var sp = _camera.WorldToScreenPoint(new Vector3(spot.Center.X, FloorHeight, spot.Center.Y + 5f));
+                var gx = sp.x;
+                var gy = Screen.height - sp.y;
+                if (gx < 0f || gx > Screen.width || gy < 0f || gy > Screen.height)
+                    continue;
+                var frame = _world.WildGuard(i) != null ? GuardedColor : new Color(1f, 0.9f, 0.6f);
+                DrawBadge(new Rect(gx - BadgeSize * 0.5f, gy - BadgeSize * 0.5f, BadgeSize, BadgeSize), spot.Resource, frame, Color.white);
+            }
+
             // Channels: a bar filling just below the hero. Recall wins if both could show.
             var inClearing = _world.HeroObjective;
+            var inWild = _world.HeroWild;
             if (_world.Recall is float recall)
             {
                 DrawHeroBar(recall / CastleWorld.RecallTime, new Color(0.45f, 0.75f, 1f), "Recalling");
             }
-            else if (_world.Gather is float swing && inClearing >= 0)
+            else if (_world.GatherFraction is float fraction && (inClearing >= 0 || inWild >= 0))
             {
-                var kind = _world.Objectives[inClearing].Resource;
-                DrawHeroBar(swing / Balance.HeroGatherTime, ResourceColor(kind), "Gathering " + kind);
+                var kind = inClearing >= 0 ? _world.Objectives[inClearing].Resource : _world.WildSpots[inWild].Resource;
+                DrawHeroBar(fraction, ResourceColor(kind), "Gathering " + kind);
+            }
+            else if (inWild >= 0)
+            {
+                // Out in the wilds: only the spot's own troll camp stands in the way.
+                var kind = _world.WildSpots[inWild].Resource;
+                var guard = _world.WildGuard(inWild);
+                if (guard != null)
+                    DrawHeroText("Defeat the " + guard.Name + " to gather " + kind, GuardedColor);
+                else
+                    DrawHeroText("Hold E to gather " + kind, new Color(1f, 0.9f, 0.6f));
             }
             else if (inClearing >= 0)
             {
@@ -1171,7 +1233,9 @@ namespace Champ.Unity
                 fontSize = Mathf.Max(14, Screen.height / 38),
             };
             var h = _hudStyle.fontSize * 2f;
-            var cell = _hudStyle.fontSize * 7f;
+            // Icon and count per resource: with six of them, names would crowd the bar, and the
+            // icons are the same ones that mark the map.
+            var cell = _hudStyle.fontSize * 3.8f;
             var count = AllResources.Length + (Time.timeScale != 1f ? 1 : 0);
             var panel = new Rect((Screen.width - cell * count) * 0.5f - 10f, 6f, cell * count + 20f, h);
             GUI.DrawTexture(panel, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, new Color(0f, 0f, 0f, 0.55f), 0f, 6f);
@@ -1184,14 +1248,14 @@ namespace Champ.Unity
                 GUI.DrawTexture(new Rect(x + 4f, panel.y + (h - swatch) * 0.5f, swatch, swatch),
                     ResourceIcon(kind), ScaleMode.ScaleToFit, true);
                 _hudStyle.normal.textColor = new Color(1f, 0.95f, 0.85f);
-                GUI.Label(new Rect(x + swatch + 10f, panel.y, cell - swatch - 10f, h), kind + " " + _world.Stockpile[kind], _hudStyle);
+                GUI.Label(new Rect(x + swatch + 10f, panel.y, cell - swatch - 10f, h), _world.Stockpile[kind].ToString(), _hudStyle);
             }
 
             if (Time.timeScale != 1f)
             {
                 _hudStyle.normal.textColor = new Color(1f, 0.45f, 0.4f);
-                GUI.Label(new Rect(panel.x + 10f + cell * AllResources.Length + 4f, panel.y, cell, h),
-                    "Speed x" + Time.timeScale, _hudStyle);
+                GUI.Label(new Rect(panel.x + 10f + cell * AllResources.Length + 4f, panel.y, cell * 1.6f, h),
+                    "x" + Time.timeScale, _hudStyle);
             }
 
             // Next wave out to each discovered objective.
@@ -1552,6 +1616,13 @@ namespace Champ.Unity
                 var c = ResourceColor(o.Resource);
                 c.a = _world.LaneOpen(i) ? 0.85f : 0.4f;
                 GUI.DrawTexture(Area(o.Area), Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, c, 0f, 2f);
+            }
+
+            for (var i = 0; i < _world.WildSpots.Count; i++)
+            {
+                var c = ResourceColor(_world.WildSpots[i].Resource);
+                c.a = 0.85f;
+                GUI.DrawTexture(Area(_world.WildSpots[i].Area), Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, c, 0f, 2f);
             }
 
             var dot = Mathf.Max(5f, r.width / 30f);

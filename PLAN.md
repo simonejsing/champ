@@ -183,7 +183,23 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
     those arrive in step 13 (`Balance.FormationCost`).
 
 ### Wilds and boss
-13. ⬜ **Rare resources in the wilds,** guarded by trolls.
+13. 🔶 **Rare resources in the wilds.** Four clearings off every lane, one in each quarter of
+    the wilds on the diagonal (72 m out each way): two **moonglades** in the north yielding
+    **Moonstone** (blue-grey turf, pale crystals, a cold blue glow) and two **mires** in the south
+    yielding **Ghostcap** (black bog, pale mushrooms, a sickly green glow). Each is ringed by its
+    own props with a gap on every side, and guarded by a camp of the tier-3 **Mossback Troll**
+    (320 HP, 24-damage club blows every 2 s, slower than the hero but with a reach that matches
+    his swing): two trolls on a moonglade, a troll and two wolves on a mire. Troll camps are never
+    warded, have a lair (900 HP) and come back 90 s after being beaten while it stands. Only the
+    hero gathers there (no lane, so no minions): hold **E** in a beaten spot for 1 every 2.5 s. A
+    badge with the resource's icon shows over a spot on screen (red frame while its trolls stand),
+    but is not pinned to the screen edge: the wilds are for exploring; the minimap shows all four.
+    Rare resources now pay for **formations** (Wedge 25 Moonstone + 30 Gold, Ring 25 Ghostcap + 30
+    Gold) and the **top level of every upgrade** (+15 Moonstone for minion weapons, hero sword and
+    bigger waves; +15 Ghostcap for the rest). The stockpile bar shows icon and count only, to fit
+    six resources.
+    A fresh hero cannot beat a troll alone; a couple of levels of hero sword and armour should do
+    it, or hit-and-run, since it is slower.
 14. ⬜ **The boss** in a ruined arena; telegraphed attacks; puts out lights.
 15. ⬜ **Rally.** Entering the arena pulls every wave to the hero and stops gathering until the
     fight ends.

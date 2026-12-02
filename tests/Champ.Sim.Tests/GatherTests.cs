@@ -18,11 +18,13 @@ public class GatherTests
         return world;
     }
 
-    // Fights every camp to the last monster: invulnerable, swinging on the spot at its centre.
+    // Fights every lane camp to the last monster: invulnerable, swinging on the spot at its
+    // centre. The wilds' troll camps guard no objective, and take long enough to beat that the
+    // first lane camps would be back before the last fell.
     static void ClearAllCamps(CastleWorld world)
     {
         world.Invulnerable = true;
-        foreach (var camp in world.Camps)
+        foreach (var camp in world.Camps.Where(c => c.Objective >= 0))
         {
             world.PlaceHero(camp.Center);
             for (var t = 0f; t < 30f && !camp.Cleared; t += Dt)

@@ -90,6 +90,44 @@ namespace Champ.Sim
                     break;
                 }
 
+                case ResourceKind.Moonstone:
+                {
+                    // A pale blue crystal, tall and faceted, lit along its left face.
+                    var edge = C(70, 96, 150);
+                    var body = C(140, 176, 232);
+                    var face = C(200, 224, 255);
+                    Fill(4, 2, 7, 10, edge);
+                    Fill(5, 1, 6, 1, edge);
+                    Fill(5, 2, 7, 10, body);
+                    Fill(5, 3, 5, 9, face);
+                    Set(6, 1, face);
+                    // A smaller shard leaning beside it.
+                    Fill(8, 6, 9, 10, edge);
+                    Fill(9, 5, 9, 9, body);
+                    Fill(2, 7, 3, 10, edge);
+                    Fill(3, 8, 3, 10, body);
+                    Fill(1, 11, 10, 11, C(52, 64, 90));
+                    break;
+                }
+
+                case ResourceKind.Ghostcap:
+                {
+                    // A pale glowing mushroom: a broad cap with spots over a slim stalk.
+                    var cap = C(170, 228, 186);
+                    var capDark = C(96, 156, 116);
+                    var spot = C(236, 255, 240);
+                    var stalk = C(214, 222, 200);
+                    Blob(1, 1, 10, 6, capDark);
+                    Blob(1, 1, 10, 5, cap);
+                    Set(3, 3, spot);
+                    Set(6, 2, spot);
+                    Set(8, 4, spot);
+                    Fill(5, 6, 6, 10, stalk);
+                    Fill(4, 10, 7, 10, stalk);
+                    Fill(3, 11, 8, 11, C(60, 80, 64));
+                    break;
+                }
+
                 default:
                 {
                     // A gold nugget with a glint.
