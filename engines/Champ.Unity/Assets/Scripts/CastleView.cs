@@ -48,6 +48,7 @@ namespace Champ.Unity
         Camera _camera;
         Transform _hero;
         Transform _heroLight;
+        Light _heroLightComponent;
         Material _blockMaterial;
         Texture2D[] _surfaceTextures;
         Material[] _groundMaterials;
@@ -121,11 +122,21 @@ namespace Champ.Unity
             // drop out of the ground wherever enough torches were already in range of it.
             QualitySettings.pixelLightCount = Mathf.Max(QualitySettings.pixelLightCount,
                 _world.Torches.Count + 1 + BearerLightBudget + _world.WildSpots.Count);
+            _torchFlames = new SpriteRenderer[_world.Torches.Count];
+            _torchLights = new Light[_world.Torches.Count];
             for (var i = 0; i < _world.Torches.Count; i++)
-                CreateTorch(_world.Torches[i], "Torch " + i);
+                CreateTorch(_world.Torches[i], "Torch " + i, i);
             for (var i = 0; i < _world.WildSpots.Count; i++)
                 CreateWildGlow(_world.WildSpots[i]);
 
+            for (var i = 0; i < _world.Ruins.Count; i++)
+            {
+                var box = _world.Ruins[i];
+                var ruin = CreateBlock(box, 0f, RuinHeight, new Color(0.7f, 0.68f, 0.75f), "Ruin " + i, castsShadow: true);
+                ruin.GetComponent<Renderer>().material.mainTexture = SurfaceTexture(SurfaceKind.Wall);
+            }
+
+            CreateGloam();
             CreateThrone();
             _hero = CreateHero().transform;
             _heroRenderer = _hero.GetComponent<SpriteRenderer>();
@@ -349,6 +360,157 @@ namespace Champ.Unity
                 new Vector2(0.5f, 0.5f),
                 width / worldSize);
 
+        // ---- The Gloam ----
+
+        const float RuinHeight = 1.1f;
+        static readonly Color SnuffedTint = new Color(0.55f, 0.55f, 0.62f);
+        static readonly Color GloamTint = new Color(0.75f, 0.5f, 1f);
+
+        SpriteRenderer _gloam;
+        SpriteRenderer _slamRing;   // filled disc under it while a slam winds up
+        SpriteRenderer _snuffRing;  // dark ring closing in while a snuff winds up
+        SpriteRenderer _lungeStrip; // its line while a lunge winds up
+        float _gloamLastX;
+
+        void CreateGloam()
+        {
+            var g = _world.Gloam;
+            var go = new GameObject("The Gloam");
+            go.transform.SetParent(transform, false);
+            go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            _gloam = go.AddComponent<SpriteRenderer>();
+            _gloam.sprite = PixelSprite(GloamPixels.CreateArgb(), GloamPixels.Width, GloamPixels.Height, g.Half * 2f * 1.7f);
+            _gloam.shadowCastingMode = ShadowCastingMode.Off;
+            _gloam.receiveShadows = false;
+            _gloamLastX = g.Position.X;
+
+            _slamRing = CreateDisc("Slam telegraph", filled: true);
+            _snuffRing = CreateDisc("Snuff telegraph", filled: false);
+            _lungeStrip = CreateTelegraph();
+        }
+
+        // A unit-radius circle sprite, flat on the ground: a soft-edged disc or a thick ring.
+        SpriteRenderer CreateDisc(string name, bool filled)
+        {
+            const int size = 96;
+            var argb = new uint[size * size];
+            for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++)
+            {
+                var dx = (x + 0.5f) / size * 2f - 1f;
+                var dy = (y + 0.5f) / size * 2f - 1f;
+                var d = Mathf.Sqrt(dx * dx + dy * dy);
+                var a = filled
+                    ? Mathf.Clamp01((1f - d) / 0.04f) * Mathf.Lerp(0.55f, 1f, d) // brighter towards the rim
+                    : Mathf.Clamp01(1f - Mathf.Abs(d - 0.9f) / 0.1f);
+                argb[y * size + x] = (uint)(Mathf.RoundToInt(a * 255f) << 24) | 0x00FFFFFFu;
+            }
+
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            var renderer = go.AddComponent<SpriteRenderer>();
+            renderer.sprite = PixelSprite(argb, size, size, 2f);
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.enabled = false;
+            return renderer;
+        }
+
+        void ShowGloam()
+        {
+            var g = _world.Gloam;
+            _gloam.enabled = g.Alive;
+            var at = new Vector3(g.Position.X, FloorHeight + 0.006f, g.Position.Y);
+            if (g.Alive)
+            {
+                var dx = g.Attack == GloamAttack.LungeWindUp ? g.LungeDirection.X : g.Position.X - _gloamLastX;
+                if (Mathf.Abs(dx) > 0.001f)
+                    _gloam.flipX = dx < 0f;
+                _gloamLastX = g.Position.X;
+                _gloam.transform.position = at;
+                var winding = g.Attack is GloamAttack.Slam or GloamAttack.LungeWindUp or GloamAttack.Snuff;
+                _gloam.color =
+                    g.SinceHurt < HitFlashTime ? HitTint :
+                    winding ? Color.Lerp(Color.white, g.Attack == GloamAttack.Snuff ? GloamTint : WindUpTint, 0.5f + 0.5f * Mathf.Sin(Time.time * 24f)) :
+                    g.Attack == GloamAttack.LungeRecover ? SpentTint :
+                    g.Enraged ? new Color(1f, 0.75f, 0.8f) :
+                    Color.white;
+            }
+
+            // Slam: a red disc the size of the blow, firming up as it comes.
+            _slamRing.enabled = g.Alive && g.Attack == GloamAttack.Slam;
+            if (_slamRing.enabled)
+            {
+                var full = Balance.GloamSlamWindUp * (g.Enraged ? Balance.GloamEnragedPace : 1f);
+                var t = 1f - Mathf.Clamp01(g.AttackTimer / full);
+                var r = Balance.GloamSlamRadius;
+                _slamRing.transform.position = new Vector3(g.Position.X, FloorHeight + 0.014f, g.Position.Y);
+                _slamRing.transform.localScale = new Vector3(r, r, 1f);
+                _slamRing.color = new Color(1f, 0.2f, 0.15f, Mathf.Lerp(0.18f, 0.5f, t));
+            }
+
+            // Snuff: a violet ring at its full reach, a second one closing in on the Gloam as the
+            // dark is drawn in. Out of the ring before they meet, and the light stays.
+            _snuffRing.enabled = g.Alive && g.Attack == GloamAttack.Snuff;
+            if (_snuffRing.enabled)
+            {
+                var t = 1f - Mathf.Clamp01(g.AttackTimer / Balance.GloamSnuffWindUp);
+                var r = Balance.GloamSnuffRadius * Mathf.Lerp(1f, 0.1f, t * t);
+                _snuffRing.transform.position = new Vector3(g.Position.X, FloorHeight + 0.016f, g.Position.Y);
+                _snuffRing.transform.localScale = new Vector3(r, r, 1f);
+                _snuffRing.color = new Color(0.6f, 0.35f, 1f, Mathf.Lerp(0.5f, 0.95f, t));
+                // The fixed outer edge, faint, so the hero can see how far to run.
+                DrawSnuffEdge(g);
+            }
+            else if (_snuffEdge != null)
+            {
+                _snuffEdge.enabled = false;
+            }
+
+            // Lunge: a strip along its line, its body wide, as the boars show their charge.
+            _lungeStrip.enabled = g.Alive && g.Attack == GloamAttack.LungeWindUp;
+            if (_lungeStrip.enabled)
+            {
+                var dir = g.LungeDirection;
+                var length = Balance.GloamLungeDistance;
+                var mid = g.Position + dir * (length * 0.5f);
+                _lungeStrip.transform.position = new Vector3(mid.X, FloorHeight + 0.015f, mid.Y);
+                var yaw = -Mathf.Atan2(dir.Y, dir.X) * Mathf.Rad2Deg;
+                _lungeStrip.transform.rotation = Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(90f, 0f, 0f);
+                _lungeStrip.transform.localScale = new Vector3(length, g.Half * 2f, 1f);
+                _lungeStrip.color = new Color(1f, 0.2f, 0.15f, Mathf.Lerp(0.2f, 0.45f, Mathf.PingPong(Time.time * 4f, 1f)));
+            }
+        }
+
+        SpriteRenderer _snuffEdge;
+
+        void DrawSnuffEdge(Gloam g)
+        {
+            _snuffEdge ??= CreateDisc("Snuff reach", filled: false);
+            _snuffEdge.enabled = true;
+            var r = Balance.GloamSnuffRadius;
+            _snuffEdge.transform.position = new Vector3(g.Position.X, FloorHeight + 0.015f, g.Position.Y);
+            _snuffEdge.transform.localScale = new Vector3(r, r, 1f);
+            _snuffEdge.color = new Color(0.6f, 0.35f, 1f, 0.3f);
+        }
+
+        // While the Gloam fights: its name and a wide health bar under the stockpile. Returns the
+        // bottom edge of whatever it drew, for what must sit below it.
+        float DrawGloamHealth(float top)
+        {
+            var g = _world.Gloam;
+            if (!g.Alive || g.State != GloamState.Fight)
+                return top;
+            var w = Mathf.Min(Screen.width - 40f, Screen.width * 0.5f);
+            var h = Mathf.Max(10f, Screen.height / 60f);
+            var labelH = Mathf.Max(18f, Screen.height / 36f);
+            var x = (Screen.width - w) * 0.5f;
+            ShadowedLabel(new Rect(x, top + 6f, w, labelH), g.Enraged ? "The Gloam (enraged)" : "The Gloam", GloamTint);
+            Bar(new Rect(x, top + 8f + labelH, w, h), g.Health / g.MaxHealth, new Color(0.6f, 0.3f, 0.9f));
+            return top + 14f + labelH + h;
+        }
+
         // The throne: a flat, unlit pixel sprite over its solid box, so it reads in the dark.
         void CreateThrone()
         {
@@ -408,7 +570,11 @@ namespace Champ.Unity
         // A torch: a dark post, a bright flame on top, and a warm point light at flame height. The
         // light casts shadows -- that is what stops it reaching through a wall into the next room.
         // The post and flame cast none, or the torch would throw a dark streak across its own light.
-        void CreateTorch(Vec2 at, string name)
+        // Snuffed torches go dark: flame hidden, light off.
+        SpriteRenderer[] _torchFlames;
+        Light[] _torchLights;
+
+        void CreateTorch(Vec2 at, string name, int index)
         {
             const float post = 0.25f;
             const float flame = 0.3f;
@@ -427,6 +593,7 @@ namespace Champ.Unity
             flameRenderer.color = new Color(1f, 0.8f, 0.35f);
             flameRenderer.shadowCastingMode = ShadowCastingMode.Off;
             flameRenderer.receiveShadows = false;
+            _torchFlames[index] = flameRenderer;
 
             var go = new GameObject(name + " light");
             go.transform.SetParent(transform, false);
@@ -439,6 +606,7 @@ namespace Champ.Unity
             // The only real light in the scene; everything else is the ambient floor.
             light.intensity = CastleWorld.TorchIntensity;
             light.shadows = LightShadows.Hard;
+            _torchLights[index] = light;
         }
 
         void Update()
@@ -517,6 +685,19 @@ namespace Champ.Unity
             NoteGathered();
             ShowCombat();
             ShowMinions();
+            ShowGloam();
+            for (var i = 0; i < _torchLights.Length; i++)
+            {
+                var lit = _world.TorchLit(i);
+                _torchLights[i].enabled = lit;
+                _torchFlames[i].enabled = lit;
+            }
+
+            // Smothered by the Gloam's snuff: the hero's light all but goes out, then creeps back
+            // over its last second.
+            _heroLightComponent ??= _heroLight.GetComponent<Light>();
+            var smother = Mathf.Clamp01(_world.HeroLightOut);
+            _heroLightComponent.intensity = Mathf.Lerp(HeroLightIntensity, HeroLightIntensity * 0.08f, smother);
 
             // A jump no run could make -- a recall or respawn landing -- cuts the camera straight
             // to the hero instead of easing it across half the map.
@@ -899,7 +1080,7 @@ namespace Champ.Unity
             DrawMinions();
             DrawMinimap();
             DrawFloatingText();
-            DrawToasts(hudBottom);
+            DrawToasts(DrawGloamHealth(hudBottom));
             DrawHeroHealth();
             if (_world.HeroDead)
                 DrawDeath();
@@ -1372,6 +1553,7 @@ namespace Champ.Unity
         {
             public SpriteRenderer Renderer;
             public Transform Lantern; // bearers only
+            public Light LanternLight;
             public float LostSince = -1f;
         }
 
@@ -1416,7 +1598,10 @@ namespace Champ.Unity
                         renderer.flipX = dx < 0f;
                     renderer.transform.position = at;
                     if (view.Lantern != null)
+                    {
                         view.Lantern.position = new Vector3(m.Position.X, BearerLightHeight, m.Position.Y);
+                        view.LanternLight.enabled = !m.LightOut;
+                    }
 
                     if (wave.Lost)
                     {
@@ -1429,7 +1614,7 @@ namespace Champ.Unity
                     }
                     else
                     {
-                        renderer.color = m.SinceHurt < HitFlashTime ? HitTint : Color.white;
+                        renderer.color = m.SinceHurt < HitFlashTime ? HitTint : m.LightOut ? SnuffedTint : Color.white;
                     }
                 }
             }
@@ -1496,6 +1681,7 @@ namespace Champ.Unity
                 light.color = TorchColor;
                 light.shadows = LightShadows.None;
                 view.Lantern = lantern.transform;
+                view.LanternLight = light;
             }
 
             return view;
@@ -1625,7 +1811,19 @@ namespace Champ.Unity
                 GUI.DrawTexture(Area(_world.WildSpots[i].Area), Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, c, 0f, 2f);
             }
 
+            if (_world.ArenaFound)
+            {
+                GUI.DrawTexture(Area(CastleWorld.ArenaFloor), Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f,
+                    new Color(0.45f, 0.3f, 0.6f, 0.85f), 0f, 4f);
+            }
+
             var dot = Mathf.Max(5f, r.width / 30f);
+            if (_world.ArenaFound && _world.Gloam.Alive)
+            {
+                Dot(_world.Gloam.Position, dot * 1.6f, Color.black);
+                Dot(_world.Gloam.Position, dot * 1.6f - 2f, new Color(0.75f, 0.5f, 1f));
+            }
+
             for (var i = 0; i < _world.Camps.Count; i++)
             {
                 var camp = _world.Camps[i];
@@ -1643,7 +1841,7 @@ namespace Champ.Unity
                 var wave = _world.Waves[w];
                 for (var i = 0; i < wave.Minions.Count; i++)
                     Dot(wave.Minions[i].Position, Mathf.Max(3f, dot * 0.5f),
-                        wave.Minions[i].Bearer ? new Color(1f, 0.85f, 0.35f) : MinionColor);
+                        wave.Minions[i].Lit ? new Color(1f, 0.85f, 0.35f) : MinionColor);
             }
 
             if (!_world.HeroDead)

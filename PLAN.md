@@ -183,7 +183,7 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
     those arrive in step 13 (`Balance.FormationCost`).
 
 ### Wilds and boss
-13. 🔶 **Rare resources in the wilds.** Four clearings off every lane, one in each quarter of
+13. ✅ **Rare resources in the wilds.** Four clearings off every lane, one in each quarter of
     the wilds on the diagonal (72 m out each way): two **moonglades** in the north yielding
     **Moonstone** (blue-grey turf, pale crystals, a cold blue glow) and two **mires** in the south
     yielding **Ghostcap** (black bog, pale mushrooms, a sickly green glow). Each is ringed by its
@@ -200,7 +200,25 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
     six resources.
     A fresh hero cannot beat a troll alone; a couple of levels of hero sword and armour should do
     it, or hit-and-run, since it is slower.
-14. ⬜ **The boss** in a ruined arena; telegraphed attacks; puts out lights.
+14. 🔶 **The boss.** The Gloam waits in a ruined arena in the far north-east corner of the wilds,
+    past the north-east moonglade: a broken ring of stone 14 m across with a wide gap facing the
+    keep, four broken pillars inside, cracked dark flagstones and four braziers. The minimap shows
+    the arena (and the Gloam) once the hero has come near it. It wakes when the hero steps inside
+    the ring or strikes it. 2400 HP, slower than the hero; a big purple health bar shows under the
+    stockpile while it fights. Leave the arena (or die) and it goes back to the middle and heals in
+    full: it has to be beaten in one go. Slain, it stays dead ("The Gloam is slain!"; the victory
+    screen is step 16). Every attack is telegraphed:
+    - **Slam** when the hero is close: a red disc round it firms up for 1 s, then 30 damage to
+      everything inside (minions too). Step out.
+    - **Lunge** at middle distance (its opening move): its line shows as a red strip for 0.9 s,
+      then it runs 13 m along it for 35 damage, and stands spent for a second. Step off the line;
+      the pillars stop it.
+    - **Snuff** every 14 s (first at 6 s): a violet ring closes in on it over 1.6 s, its full reach
+      (10 m) marked faintly. Then every light inside goes out: the braziers for 15 s, the hero's own
+      light for 5 s, and light bearers' lanterns for good. A wave whose lanterns are all out is lost
+      in the dark, as if its bearers had died, which is what extra lights are for once waves come
+      to the fight (step 15).
+    Below 40% health it is enraged: wind-ups and cooldowns shrink to 70%.
 15. ⬜ **Rally.** Entering the arena pulls every wave to the hero and stops gathering until the
     fight ends.
 16. ⬜ **Victory screen and restart.**

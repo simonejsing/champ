@@ -136,6 +136,7 @@ namespace Champ.Sim
 
             for (var c = 0; c < Camps.Count; c++)
                 TickCamp(Camps[c], dt);
+            TickBoss(dt);
             OpenLanes();
             TickMinions(dt);
         }
@@ -181,6 +182,7 @@ namespace Champ.Sim
         {
             _attackCooldown = Balance.HeroAttackCooldown;
             SinceSwing = 0f;
+            SwingAtGloam();
             for (var c = 0; c < Camps.Count; c++)
             {
                 var camp = Camps[c];

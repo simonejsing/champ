@@ -319,7 +319,7 @@ namespace Champ.Sim
         {
             for (var i = 0; i < wave.MinionList.Count; i++)
             {
-                if (wave.MinionList[i].Bearer)
+                if (wave.MinionList[i].Lit)
                     return true;
             }
 

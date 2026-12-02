@@ -235,6 +235,50 @@ namespace Champ.Sim
             _ => Array.Empty<ResourceCost>(),
         };
 
+        // ---- The Gloam ----
+
+        public const float GloamMaxHealth = 2400f;
+
+        /// <summary>Half the side of its body: huge.</summary>
+        public const float GloamHalf = 1.4f;
+
+        /// <summary>Slower than the hero, who can always walk away from it.</summary>
+        public const float GloamSpeed = 4.5f;
+
+        /// <summary>How far past its ring it will follow before giving up, going home and healing in full.</summary>
+        public const float GloamLeashSlack = 4f;
+
+        /// <summary>Below this share of its health it is enraged: every wind-up and cooldown shrinks to <see cref="GloamEnragedPace"/>.</summary>
+        public const float GloamEnrageAt = 0.4f;
+        public const float GloamEnragedPace = 0.7f;
+
+        /// <summary>The slam: a ring round it shown for the wind-up, then everything inside takes the blow.</summary>
+        public const float GloamSlamRadius = 4.5f;
+        public const float GloamSlamWindUp = 1f;
+        public const float GloamSlamDamage = 30f;
+        public const float GloamSlamCooldown = 2.5f;
+
+        /// <summary>The lunge: its line shown for the wind-up, then a run along it like a boar's charge.</summary>
+        public const float GloamLungeWindUp = 0.9f;
+        public const float GloamLungeSpeed = 20f;
+        public const float GloamLungeDistance = 13f;
+        public const float GloamLungeMin = 5f;
+        public const float GloamLungeDamage = 35f;
+        public const float GloamLungeRecover = 1f;
+        public const float GloamLungeCooldown = 6f;
+
+        /// <summary>
+        /// The snuff: a dark ring drawn in round it for the wind-up, then every light inside goes
+        /// out -- braziers for <see cref="GloamBrazierOutTime"/>, the hero's own for
+        /// <see cref="GloamHeroLightOutTime"/>, bearers' lanterns for good.
+        /// </summary>
+        public const float GloamSnuffRadius = 10f;
+        public const float GloamSnuffWindUp = 1.6f;
+        public const float GloamSnuffCooldown = 14f;
+        public const float GloamFirstSnuff = 6f;
+        public const float GloamBrazierOutTime = 15f;
+        public const float GloamHeroLightOutTime = 5f;
+
         // ---- Lairs ----
 
         /// <summary>Lair health: a wolf den's, then an objective guard's.</summary>

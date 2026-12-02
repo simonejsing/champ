@@ -31,6 +31,15 @@ namespace Champ.Sim
         /// <summary>Carries one of its wave's lights. When the last bearer dies, the wave is lost.</summary>
         public bool Bearer { get; }
 
+        /// <summary>
+        /// A bearer whose lantern the Gloam has snuffed out. It lives on, but its light is gone for
+        /// good: a wave whose every lantern is out is lost in the dark, as if its bearers had died.
+        /// </summary>
+        public bool LightOut { get; internal set; }
+
+        /// <summary>Carries a lantern that still burns.</summary>
+        public bool Lit => Bearer && !LightOut;
+
         public Vec2 Position { get; internal set; }
         public float Health { get; internal set; }
         public float MaxHealth { get; }

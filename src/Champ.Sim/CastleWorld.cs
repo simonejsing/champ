@@ -95,8 +95,11 @@ namespace Champ.Sim
             Surfaces = BuildSurfaces(Bounds, Objectives, WildSpots);
             Walls = BuildKeep();
             Torches = BuildTorches(Objectives);
+            _torchOut = new float[Torches.Count];
+            Ruins = BuildRuins();
             Props = BuildProps(Objectives, WildSpots);
             Camps = BuildCamps(Objectives, WildSpots);
+            Gloam = new Gloam(ArenaCenter);
             _lanesOpen = new bool[Objectives.Count];
             _lanesOpen[0] = true; // the Forest: where every game starts
             _discovered = new bool[Objectives.Count];
@@ -266,6 +269,11 @@ namespace Champ.Sim
 
             if (box.Intersects(Throne))
                 return true;
+            for (var i = 0; i < Ruins.Count; i++)
+            {
+                if (box.Intersects(Ruins[i]))
+                    return true;
+            }
 
             // Props are solid too. A plain scan is cheap at a few hundred boxes; a spatial grid
             // can replace it once monsters and minions start asking the same question.
@@ -315,6 +323,7 @@ namespace Champ.Sim
                 surfaces.Add(new Surface(objectives[i].Area, objectives[i].Ground));
             for (var i = 0; i < wildSpots.Count; i++)
                 surfaces.Add(new Surface(wildSpots[i].Area, wildSpots[i].Ground));
+            surfaces.Add(new Surface(ArenaFloor, SurfaceKind.Ruins));
             surfaces.Add(new Surface(new Aabb(-reach, -LaneHalfWidth, reach - KeepHalfW, w), SurfaceKind.Path));
             surfaces.Add(new Surface(new Aabb(KeepHalfW, -LaneHalfWidth, reach - KeepHalfW, w), SurfaceKind.Path));
             surfaces.Add(new Surface(new Aabb(-LaneHalfWidth, -reach, w, reach - KeepHalfH), SurfaceKind.Path));
@@ -372,6 +381,9 @@ namespace Champ.Sim
                 torches.Add(new Vec2(a.Left + inset, a.Top - inset));
                 torches.Add(new Vec2(a.Right - inset, a.Top - inset));
             }
+
+            // The arena's braziers: the only light out in the ruins, and the Gloam's to put out.
+            torches.AddRange(ArenaBraziers());
 
             return torches;
         }
@@ -441,6 +453,11 @@ namespace Champ.Sim
                     var a = wildSpots[i].Area;
                     inClearing = px > a.Left - 3f && px < a.Right + 3f && py > a.Bottom - 3f && py < a.Top + 3f;
                 }
+
+                // The arena keeps its own ground clear: nothing grows in the ruins.
+                var arena = ArenaFloor;
+                if (px > arena.Left - 3f && px < arena.Right + 3f && py > arena.Bottom - 3f && py < arena.Top + 3f)
+                    inClearing = true;
 
                 if (inClearing)
                     continue;

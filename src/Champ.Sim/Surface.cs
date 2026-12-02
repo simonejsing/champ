@@ -18,6 +18,8 @@ namespace Champ.Sim
         // Rare-resource clearings out in the wilds.
         Moonglade,
         Mire,
+        // The Gloam's arena: old cracked flagstones.
+        Ruins,
         Wall
     }
 

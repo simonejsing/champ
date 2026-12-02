@@ -113,6 +113,9 @@ namespace Champ.Sim
                 case SurfaceKind.Mire:
                     // Black-green bog with sickly pale spores.
                     return Earth(x, y, 34, 46, 36, 79u, 60, 80, 56, 0.7f);
+                case SurfaceKind.Ruins:
+                    // Big old flagstones gone dark and cold, more seam than stone in places.
+                    return Masonry(x, y, 16, 16, 62, 58, 66, 24, 14, 557u);
                 case SurfaceKind.Wall:
                     // Small dark courses; the keep should read as coarser masonry than its floor.
                     return Masonry(x, y, 16, 8, 58, 54, 50, 13, 9, 401u);

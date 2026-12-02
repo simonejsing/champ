@@ -6,6 +6,8 @@ reaches Unity as a local package.
 
 **Controls:** WASD or arrow keys to move. **Space** attacks everything within a short radius (hold to keep swinging). Hold **E** inside an objective clearing to gather its resource, or in one of the wilds' moonglades (Moonstone) and mires (Ghostcap) once its trolls are beaten. Beside the throne (north of the dais) **E** opens the upgrade menu: it has a Minions tab (weapons, armour, faster mining, extra lights, bigger waves) a Hero tab (sword, armour) and a Formations tab (research, then choose Line, Wedge or Ring): **Tab** switches tabs, the number keys buy; **Esc** closes it. **B** recalls the hero to the castle after a 2-second channel; moving cancels it. **Esc** quits when no menu is open (in the Editor it stops Play mode). Debug: **F1** adds 100 of every resource, **F2** toggles invulnerability, **F4** speeds the game up (2x, 4x, 8x, 16x, then back to 1x) and **F3** returns to normal speed.
 
+Somewhere in the wilds a ruined arena holds the boss, the Gloam. Watch the ground: a red disc means a slam, a red strip a lunge, and a closing violet ring means it is about to put out every light near it.
+
 The plan for the rest of the game, and where it stands, is in [PLAN.md](PLAN.md).
 
 The hero starts just inside the south gate. The keep has a gate on every side, and from each one a
