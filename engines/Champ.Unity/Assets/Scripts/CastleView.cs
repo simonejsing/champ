@@ -27,6 +27,16 @@ namespace Champ.Unity
             go.AddComponent<CastleView>();
         }
 
+        // F11: borderless fullscreen at the desktop's own resolution, or back to a window. The
+        // player remembers the last mode between runs, so the choice sticks.
+        static void ToggleFullscreen()
+        {
+            if (Screen.fullScreenMode == FullScreenMode.Windowed)
+                Screen.SetResolution(Display.main.systemWidth, Display.main.systemHeight, FullScreenMode.FullScreenWindow);
+            else
+                Screen.SetResolution(1280, 720, FullScreenMode.Windowed);
+        }
+
         // A fresh game: the scene reloaded from scratch, the view rebuilding a new world in Start.
         static void Restart()
         {
@@ -147,6 +157,15 @@ namespace Champ.Unity
                 _world.Torches.Count + 1 + BearerLightBudget + _world.WildSpots.Count);
             _torchFlames = new SpriteRenderer[_world.Torches.Count];
             _torchLights = new Light[_world.Torches.Count];
+            _torchPhase = new float[_world.Torches.Count];
+            _torchPace = new float[_world.Torches.Count];
+            var flickerSeed = new System.Random(1234);
+            for (var i = 0; i < _torchPhase.Length; i++)
+            {
+                _torchPhase[i] = (float)flickerSeed.NextDouble() * 1000f;
+                _torchPace[i] = 5f + 4f * (float)flickerSeed.NextDouble();
+            }
+
             for (var i = 0; i < _world.Torches.Count; i++)
                 CreateTorch(_world.Torches[i], "Torch " + i, i);
             for (var i = 0; i < _world.WildSpots.Count; i++)
@@ -529,7 +548,7 @@ namespace Champ.Unity
                 return top;
             var w = Mathf.Min(Screen.width - 40f, Screen.width * 0.5f);
             var h = Mathf.Max(10f, Screen.height / 60f);
-            var labelH = Mathf.Max(18f, Screen.height / 36f);
+            var labelH = LineHeight(_labelStyle);
             var x = (Screen.width - w) * 0.5f;
             ShadowedLabel(new Rect(x, top + 6f, w, labelH), g.Enraged ? "The Gloam (enraged)" : "The Gloam", GloamTint);
             Bar(new Rect(x, top + 8f + labelH, w, h), g.Health / g.MaxHealth, new Color(0.6f, 0.3f, 0.9f));
@@ -598,6 +617,8 @@ namespace Champ.Unity
         // Snuffed torches go dark: flame hidden, light off.
         SpriteRenderer[] _torchFlames;
         Light[] _torchLights;
+        float[] _torchPhase;
+        float[] _torchPace;
 
         void CreateTorch(Vec2 at, string name, int index)
         {
@@ -629,14 +650,57 @@ namespace Champ.Unity
             light.color = TorchColor;
             // The only real light in the scene; everything else is the ambient floor.
             light.intensity = CastleWorld.TorchIntensity;
-            light.shadows = LightShadows.Hard;
+            // Shadows keep a torch's light on its own side of a wall, and they are most of what
+            // the torches cost: each renders six shadow faces a frame. A torch with nothing in
+            // reach to cast one (the lane torches out on open ground) does without; the rest use
+            // small maps, still finer at a wall's distance than the art's own pixels.
+            light.shadows = CasterInReach(at, CastleWorld.TorchRange) ? LightShadows.Hard : LightShadows.None;
+            light.shadowCustomResolution = TorchShadowResolution;
             _torchLights[index] = light;
+        }
+
+        // Shadow cube size for torches (the quality setting gives 512, which cost the keep a
+        // quarter of its frame rate for no visible gain).
+        const int TorchShadowResolution = 256;
+
+        // Whether a wall, ruin or prop -- everything that casts a shadow -- lies within range of at.
+        bool CasterInReach(Vec2 at, float range)
+        {
+            bool Near(Aabb b)
+            {
+                var dx = Mathf.Max(b.Left - at.X, 0f, at.X - b.Right);
+                var dy = Mathf.Max(b.Bottom - at.Y, 0f, at.Y - b.Top);
+                return dx * dx + dy * dy < range * range;
+            }
+
+            for (var i = 0; i < _world.Walls.Count; i++)
+            {
+                if (Near(_world.Walls[i]))
+                    return true;
+            }
+
+            for (var i = 0; i < _world.Ruins.Count; i++)
+            {
+                if (Near(_world.Ruins[i]))
+                    return true;
+            }
+
+            for (var i = 0; i < _world.Props.Count; i++)
+            {
+                if (Near(_world.Props[i].Box))
+                    return true;
+            }
+
+            return false;
         }
 
         void Update()
         {
             if (Input.GetKeyDown(KeyCode.M))
                 ToggleMute();
+            if (Input.GetKeyDown(KeyCode.F11))
+                ToggleFullscreen();
+            TickBenchmark();
 
             // The Gloam slain: a few seconds of the world going on (its toast, the braziers coming
             // back) and then the victory screen, with the world held still behind it.
@@ -755,9 +819,12 @@ namespace Champ.Unity
                 _torchFlames[i].enabled = lit;
                 if (!lit)
                     continue;
-                // Flicker: the flame stretching and the light breathing with it, each torch on its
-                // own beat.
-                var flicker = Mathf.PerlinNoise(Time.time * 7f, i * 1.37f);
+                // Flicker: the flame stretching and the light breathing with it. Each torch has its
+                // own place in the noise and its own pace -- sharing a pace, they all crossed the
+                // noise's lattice (where it always reads 0.5) on the same frames and pulsed as one --
+                // and a faster second layer roughens it.
+                var t = Time.time * _torchPace[i] + _torchPhase[i];
+                var flicker = 0.7f * Mathf.PerlinNoise(t, i * 1.37f) + 0.3f * Mathf.PerlinNoise(t * 2.3f + 17f, i * 2.91f);
                 _torchLights[i].intensity = CastleWorld.TorchIntensity * (0.88f + 0.24f * flicker);
                 _torchFlames[i].transform.localScale = new Vector3(1f, 0.82f + 0.36f * flicker, 1f);
             }
@@ -892,7 +959,7 @@ namespace Champ.Unity
         // Ground is cut into chunks of at most this many units a side. Forward rendering draws an
         // object once more for every light touching its bounds, so one map-sized grass slab would
         // be redrawn whole for every torch on the map; chunks only pay for the lights near them.
-        const float GroundChunk = 16f;
+        static readonly float GroundChunk = BenchArg("-bench-chunk", 16f);
 
         // One flat, upward-facing quad per chunk, its UVs taken straight from world position so
         // the tile runs seamlessly across chunk and patch boundaries alike.
@@ -1050,11 +1117,14 @@ namespace Champ.Unity
         {
             if (_world == null)
                 return;
+            // Never clipped: a box a little short for its text lets it run over rather than
+            // shaving its tops and bottoms off. Styles copied from it keep that.
             _labelStyle ??= new GUIStyle(GUI.skin.label)
             {
                 alignment = TextAnchor.MiddleCenter,
                 fontStyle = FontStyle.Bold,
                 fontSize = Mathf.Max(14, Screen.height / 40),
+                clipping = TextClipping.Overflow,
             };
             _distanceStyle ??= new GUIStyle(GUI.skin.label)
             {
@@ -1062,6 +1132,11 @@ namespace Champ.Unity
                 fontStyle = FontStyle.Bold,
                 fontSize = Mathf.Max(12, Screen.height / 60),
             };
+            // Sized every frame, so text follows the window into and out of fullscreen.
+            _labelStyle.fontSize = Mathf.Max(14, Screen.height / 40);
+            _distanceStyle.fontSize = Mathf.Max(12, Screen.height / 60);
+            if (_smallStyle != null)
+                _smallStyle.fontSize = Mathf.Max(12, Screen.height / 52);
             if (_victory)
             {
                 DrawVictory();
@@ -1202,16 +1277,25 @@ namespace Champ.Unity
             else if (_world.HeroAtThrone)
                 DrawHeroText("Press E for upgrades", new Color(1f, 0.85f, 0.45f));
 
-            // Controls, bottom-left.
+            // Controls, bottom-left: the game's keys, then the debug keys beneath, across the whole
+            // width and wrapping if even that is too narrow. Sized every frame, so it follows the
+            // window into and out of fullscreen.
             _hintStyle ??= new GUIStyle(GUI.skin.label)
             {
                 alignment = TextAnchor.LowerLeft,
-                fontSize = Mathf.Max(12, Screen.height / 55),
+                wordWrap = true,
                 normal = { textColor = new Color(1f, 0.9f, 0.7f, 0.75f) },
             };
-            GUI.Label(new Rect(12f, Screen.height - 40f, 900f, 30f),
-                "WASD move    Space attack    E gather (upgrades at the throne)    B recall to castle    Esc quit        debug: F1 +100 all    F2 invulnerable    F3 normal speed    F4 faster    F5 slay the Gloam    M mute", _hintStyle);
+            _hintStyle.fontSize = Mathf.Max(12, Screen.height / 55);
+            var hintWidth = Screen.width - 24f;
+            var hint = new GUIContent(ControlsHint);
+            var hintHeight = _hintStyle.CalcHeight(hint, hintWidth);
+            GUI.Label(new Rect(12f, Screen.height - 10f - hintHeight, hintWidth, hintHeight), hint, _hintStyle);
         }
+
+        const string ControlsHint =
+            "WASD move    Space attack    E gather / upgrades at the throne    B recall to castle    M mute    F11 fullscreen    Esc quit\n" +
+            "debug:    F1 +100 all    F2 invulnerable    F3 normal speed    F4 faster    F5 slay the Gloam";
 
         // Every camp still standing on an objective's lane, nearest the objective first -- the one
         // in the hero's face when he stands there -- joined as "A and B".
@@ -1461,7 +1545,8 @@ namespace Champ.Unity
                 {
                     var old = _labelStyle;
                     _labelStyle = _smallStyle;
-                    ShadowedLabel(new Rect(sp.x - 100f, gy - h - 24f, 200f, 20f),
+                    var lh = LineHeight(_smallStyle);
+                    ShadowedLabel(new Rect(sp.x - 150f, gy - h - 4f - lh, 300f, lh),
                         "Back in " + Mathf.CeilToInt(left) + "s", new Color(0.8f, 0.8f, 0.8f));
                     _labelStyle = old;
                 }
@@ -1602,8 +1687,9 @@ namespace Champ.Unity
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture,
                 ScaleMode.StretchToFill, false, 0f, new Color(0.15f, 0f, 0f, 0.45f), 0f, 0f);
             var mid = Screen.height * 0.4f;
-            ShadowedLabel(new Rect(0f, mid - 30f, Screen.width, 40f), "You died", new Color(1f, 0.5f, 0.45f));
-            ShadowedLabel(new Rect(0f, mid + 10f, Screen.width, 40f),
+            var lh = LineHeight(_labelStyle);
+            ShadowedLabel(new Rect(0f, mid - lh, Screen.width, lh), "You died", new Color(1f, 0.5f, 0.45f));
+            ShadowedLabel(new Rect(0f, mid, Screen.width, lh),
                 "Back on your feet at the castle in " + Mathf.CeilToInt(_world.Respawn ?? 0f), Color.white);
         }
 
@@ -1678,15 +1764,19 @@ namespace Champ.Unity
             GUI.DrawTexture(bar, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, Color.black, 0f, 0f);
             var fill = new Rect(bar.x + 1f, bar.y + 1f, (bar.width - 2f) * Mathf.Clamp01(progress), bar.height - 2f);
             GUI.DrawTexture(fill, Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, color, 0f, 0f);
-            ShadowedLabel(new Rect(bar.x - 100f, bar.yMax, bar.width + 200f, 30f), text, Color.Lerp(color, Color.white, 0.4f));
+            ShadowedLabel(new Rect(bar.center.x - 300f, bar.yMax, 600f, LineHeight(_labelStyle)), text, Color.Lerp(color, Color.white, 0.4f));
         }
 
         // line 0 sits just under the hero; each further line one row lower.
         void DrawHeroText(string text, Color color, int line = 0)
         {
             var bar = HeroBarRect();
-            // Wide enough for the longest prompt ("Defeat the ... and the ... to gather ...") on one line.
-            ShadowedLabel(new Rect(bar.center.x - 450f, bar.y - 4f + line * 26f, 900f, 30f), text, color);
+            // As wide as the screen, so even the longest prompt ("Defeat the ... and the ... to
+            // gather ...") fits on one line, and lines spaced by the font's own height -- a fixed
+            // box squashed and overlapped them once the font grew with a tall screen.
+            var h = LineHeight(_labelStyle);
+            var w = Screen.width - 40f;
+            ShadowedLabel(new Rect(bar.center.x - w * 0.5f, bar.y - 4f + line * h, w, h), text, color);
         }
 
         void DrawFloatingText()
@@ -1720,6 +1810,9 @@ namespace Champ.Unity
         }
 
         // Centred bold text with a one-pixel drop shadow, readable over bright torchlight.
+        // A line of text in style s, with room above and below its letters.
+        static float LineHeight(GUIStyle s) => Mathf.Max(18f, s.fontSize * 1.5f);
+
         void ShadowedLabel(Rect rect, string text, Color color)
         {
             var shadow = Color.black;
@@ -1938,7 +2031,8 @@ namespace Champ.Unity
                 GUI.DrawTexture(new Rect(sp.x - dot * 0.5f, gy - dot * 0.5f, dot, dot), Texture2D.whiteTexture,
                     ScaleMode.StretchToFill, false, 0f, MinionColor, 0f, dot);
                 var next = _world.WavesPaused ? "Waves paused" : "Next wave " + Mathf.CeilToInt(_world.NextWave(lane)) + "s";
-                ShadowedLabel(new Rect(sp.x - 150f, gy - dot - 28f, 300f, 26f), next, MinionColor);
+                var lh = LineHeight(_labelStyle);
+                ShadowedLabel(new Rect(sp.x - 250f, gy - dot - 2f - lh, 500f, lh), next, MinionColor);
             }
         }
 
@@ -1956,8 +2050,9 @@ namespace Champ.Unity
                 }
 
                 var color = new Color(0.75f, 1f, 0.75f, Mathf.Clamp01(ToastLife - age));
-                ShadowedLabel(new Rect(0f, y, Screen.width, 30f), _toasts[i].Text, color);
-                y += 30f;
+                var lh = LineHeight(_labelStyle);
+                ShadowedLabel(new Rect(0f, y, Screen.width, lh), _toasts[i].Text, color);
+                y += lh;
             }
         }
 

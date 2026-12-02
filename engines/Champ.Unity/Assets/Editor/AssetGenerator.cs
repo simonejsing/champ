@@ -7,10 +7,11 @@ namespace Champ.Unity.Editor
     /// <summary>
     /// CastleView builds its whole scene from code, including per-wall lit materials it paints
     /// via a cloned Material.color. A build only keeps a shader if some serialized asset
-    /// references it -- a runtime-only Shader.Find("Standard") material has no such reference,
-    /// so Standard gets stripped from Windows builds and every block renders magenta (missing
-    /// shader). Resources/BlockMaterial.mat is a real serialized reference to Standard, and
-    /// anything under Resources/ is always kept, so this regenerates it if it's ever missing.
+    /// references it, so a runtime-only material would render magenta (missing shader).
+    /// Resources/BlockMaterial.mat and CutoutMaterial.mat are real serialized references to the
+    /// scene's lit shaders (Resources/ChampLit*.shader, plain diffuse: Standard's per-light cost
+    /// was most of the keep's frame), and anything under Resources/ is always kept, so this
+    /// regenerates them if they're ever missing.
     /// </summary>
     public static class AssetGenerator
     {
@@ -20,10 +21,10 @@ namespace Champ.Unity.Editor
         public static void RegenerateBlockMaterial()
         {
             Directory.CreateDirectory("Assets/Resources");
-            var shader = Shader.Find("Standard");
+            var shader = Shader.Find("Champ/Lit");
             if (shader == null)
             {
-                Debug.LogError("Standard shader not found; cannot regenerate BlockMaterial.");
+                Debug.LogError("Champ/Lit shader not found; cannot regenerate BlockMaterial.");
                 return;
             }
 
@@ -41,16 +42,20 @@ namespace Champ.Unity.Editor
 
             AssetDatabase.SaveAssets();
             Debug.Log($"Wrote {MaterialPath}");
-            RegenerateCutoutMaterial(shader);
+            RegenerateCutoutMaterial(Shader.Find("Champ/LitCutout"));
         }
 
         const string CutoutPath = "Assets/Resources/CutoutMaterial.mat";
 
-        // The props' material: Standard in cutout mode, so a drawing's transparent corners are
-        // neither drawn nor shadowed. Its _ALPHATEST_ON variant is only kept in a build because
-        // this serialized material uses it.
+        // The props' material: a drawing's transparent corners are neither drawn nor shadowed.
         static void RegenerateCutoutMaterial(Shader shader)
         {
+            if (shader == null)
+            {
+                Debug.LogError("Champ/LitCutout shader not found; cannot regenerate CutoutMaterial.");
+                return;
+            }
+
             var material = AssetDatabase.LoadAssetAtPath<Material>(CutoutPath);
             if (material == null)
             {
@@ -59,12 +64,7 @@ namespace Champ.Unity.Editor
             }
 
             material.shader = shader;
-            material.SetFloat("_Mode", 1f);
             material.SetFloat("_Cutoff", 0.5f);
-            material.SetFloat("_Glossiness", 0.1f);
-            material.EnableKeyword("_ALPHATEST_ON");
-            material.SetOverrideTag("RenderType", "TransparentCutout");
-            material.renderQueue = 2450;
             EditorUtility.SetDirty(material);
             AssetDatabase.SaveAssets();
             Debug.Log($"Wrote {CutoutPath}");

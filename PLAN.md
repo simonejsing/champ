@@ -277,6 +277,10 @@ Status: ✅ done · 🔶 built, awaiting playtest · ⬜ not started
 ## Testing
 - Logic tests: `dotnet test tests/Champ.Sim.Tests` (no Unity needed).
 - Pacing: `dotnet run -c Release --project tools/Champ.Pacing` (see step 18).
+- Rendering: run the built `Champ.exe -benchmark` (add `-screen-fullscreen 0 -screen-width 1920
+  -screen-height 1080` for a fixed size). It measures frame times in the keep, where most torches are
+  in view, and at the Forest, writes `benchmark.txt` beside the exe and quits. Note that the player
+  saves the window mode it ran in.
 - Builds: headless batchmode needs a licence this machine lacks; launching the editor windowed
   with `-quit -executeMethod Champ.Unity.Editor.BuildScript.BuildWindowsCli` builds with the
   signed-in licence.
